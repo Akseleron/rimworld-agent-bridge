@@ -1,4 +1,4 @@
-# Agent Bridge — notes for agents (Claude, Codex)
+# Agent Bridge — project guidelines
 
 Standalone RimWorld 1.7 mod (not part of Zero Sun). Public repo github.com/Akseleron/rimworld-agent-bridge,
 Steam Workshop id 3828798135 (About/PublishedFileId.txt). English mod name "Agent Bridge" everywhere.
@@ -7,14 +7,15 @@ Steam Workshop id 3828798135 (About/PublishedFileId.txt). English mod name "Agen
   `-p:SkipModCopy=true` — never overwrite a loaded DLL. Game Mods/AgentBridge is a symlink to this repo.
 - Launch the game only via RimStack «Играть»; quit with `python Tools/rwb.py quit confirm=true`.
   Do not start the game or click while the user uses the desktop (DP-3).
-- Tests: `Tools/rwb_smoke.py` (quicktest colony, Dev mode on, fair play off), `Tools/rwb_playtest.py`
-  (fair play, from main menu), `Tools/tests/test_agent_loop.py`, `Tools/check_languages.py` (29 languages).
-- User's game settings: Dev mode OFF, fair play ON. If a test needs otherwise, edit Config/Prefs.xml and
+- Offline checks: `python Tools/check_languages.py`, `python -m unittest discover -s Tools/tests` (live tests must be opt-in),
+  `dotnet run --project Tools/tests/status`, `dotnet run --project Tools/tests/diagnostics`.
+- Live tests only with explicit permission: `Tools/rwb_smoke.py` (quicktest colony, Dev mode on, fair play off), `Tools/rwb_playtest.py`
+  (fair play, from main menu), `Tools/tests/test_agent_loop.py`.
+- Check actual game settings first. Only with explicit permission, edit Config/Prefs.xml and
   Config/Mod_AgentBridge_AgentBridgeMod.xml only while the game is closed, and restore them afterwards.
 - Release: bump About.xml modVersion, Source csproj Version, Bridge.Version, rwb_mcp version, CHANGELOG(.ru);
   `python Tools/make_release.py` → ../AgentBridge-release; `python Tools/steam_upload.py "note"` with the game running
-  (needs fair play off and "require Dev mode" off in Agent Bridge settings — the user's game has both on; untick in
-  the in-game settings and tick them back after). Description docs/steam/description.bbcode (EN then RU); signed tag
+  (needs fair play off and "require Dev mode" off in Agent Bridge settings; restore prior settings afterwards). Description docs/steam/description.bbcode (EN then RU); signed tag
   `git tag -s vX.Y.Z`, GitHub release with zip (no `zip` binary: `shutil.make_archive`); close fixed issues.
 - Mods outside this repo (e.g. a broken Workshop mod) are fixed in Akseleron Session Fixes 1.7
   (~/projects/rimworld-mod-lab/mods/akseleron.sessionfixes17), never in Agent Bridge.

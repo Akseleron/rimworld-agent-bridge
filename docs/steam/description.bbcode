@@ -1,69 +1,50 @@
-[h1]Agent Bridge — let AI agents play and test RimWorld[/h1]
+[h1]Agent Bridge · RimWorld 1.7[/h1]
+[b]Ask an AI assistant about your colony, automate a routine with Python, or test a mod from a terminal.[/b] Agent Bridge gives tools on your computer a local connection to the running game through MCP or a JSON API. You choose the client and the permissions. The mod works with scripts alone, too.
 
-Agent Bridge lets AI agents and scripts — [b]Claude Code, Codex, Cursor, any MCP client, Python or plain HTTP[/b] — control RimWorld with simple JSON commands instead of screenshots and mouse coordinates.
+[i]Русское описание и быстрый старт ниже.[/i]
 
-Use it to let an agent play your colony, to automate tests of your own mods, to reproduce bugs, or just to see what an LLM does with a raid.
-
-[h2]What it can do[/h2]
+[h2]Try it in your colony[/h2]
 [list]
-[*][b]See the colony:[/b] one-call snapshot, pawns, health, needs, items, alerts, letters, and a compact text map of any area.
-[*][b]Give orders:[/b] draft, move, attack, equip, right-click menu options, gizmos with targeting (abilities, reload…), designations, construction, zones, bills, work priorities, schedules.
-[*][b]Control time precisely:[/b] run exactly N ticks, or wait until a raid letter, a death or a log line appears.
-[*][b]Handle the game:[/b] event dialogs, letters, message boxes, save (never overwrites) and load.
-[*][b]Developer tools:[/b] every Dev-mode debug action by name, spawning, incidents, damage/heal, live reflection on any object, Harmony patch lists, and C# code executed inside the game.
-[/list]
-About 110 commands. Each one takes a single frame (~17 ms).
-
-[h2]Let an AI play — fairly[/h2]
-Switch on [b]fair play[/b] and Claude, Codex or a local model (Ollama, LM Studio) plays your colony with exactly a human player's abilities: new colony through the normal setup pages, building, research, trading, caravans and the world map — no cheats, no peeking through fog of war. Time only moves when the agent says so; watch it and take over at any moment. A ready-made agent script and an MCP prompt are included.
-
-[h2]Made for AI agents[/h2]
-[list]
-[*]Compact JSON: empty fields omitted, optional field filtering, many commands per frame — fewer tokens.
-[*]Works in every game language: commands use defNames, IDs and stable keys, never translated labels.
-[*]MCP server included: one command adds RimWorld tools to Claude Code or Codex (copy it from the mod settings).
-[*]Other mods can add their own commands without depending on Agent Bridge.
+[*][b]Before winter[/b] — “Check food, injuries and unfinished jobs. Give me three priorities. Leave the game paused.”
+[*][b]At the workbench[/b] — inspect a bill, check supplies and adjust work priorities. Enable [b]Fair play[/b] to restrict commands and hide information behind the fog of war.
+[*][b]While testing a mod[/b] — run 600 ticks, check new errors and compare the results. Harmony adds exact tick stops and event hooks.
 [/list]
 
-[h2]You stay in control[/h2]
-[list]
-[*]Only your own computer (127.0.0.1) can connect, and a random token is required.
-[*]Mod settings show connected agents and every command they sent.
-[*]Read-only mode and separate permissions for dev and code commands (they also need Dev mode by default).
-[*]An on-screen indicator shows when an agent is acting.
-[/list]
+[h2]First connection[/h2]
+[olist]
+[*]Subscribe, enable Agent Bridge after Harmony if installed, then restart RimWorld. Install Python 3 for the included tools.
+[*]Open [b]Options → Mod settings → Agent Bridge[/b]. Start with [b]Read-only[/b]. Choose [b]Open Tools folder[/b] and open a terminal there.
+[*]Run [b]python rwb.py state[/b] on Windows or [b]python3 rwb.py state[/b] on Linux or macOS. This also works at the main menu. Load a colony and replace [b]state[/b] with [b]snapshot[/b] for a colony report.
+[*]For an AI assistant, add [b]rwb_mcp.py[/b] as a local stdio server in your MCP client. Use Python as the command and the full script path as its argument. Reconnect the client.
+[/olist]
+[b]Access[/b] · The bridge listens on 127.0.0.1. Keep the token private. Use trusted clients only. Power commands can execute C# in the game. A cloud client may send your game data to its provider. Anonymous statistics and error reports require your answer. Local TPS recording starts off.
 
-[h2]Requirements[/h2]
-[list]
-[*]RimWorld 1.7. No other mods required. [b]Harmony[/b] is recommended (adds cell targeting, exact tick stops and event hooks).
-[*]For the bundled CLI/MCP tools: Python 3. Raw HTTP works without it.
-[*]Translated into all 29 languages that ship with RimWorld.
-[/list]
+[h2]1.1.12 · Fixes[/h2]
+Turrets use their own targeting orders. A broken mod button no longer discards earlier commands. Policy checks run across the whole group first. Invalid blueprints, missing implant sites and colony queries at the main menu now return useful errors.
 
-[h2]Quick start[/h2]
-1. Subscribe and enable Agent Bridge (after Harmony).
-2. Start the game; Options → Mod settings → Agent Bridge → [i]Copy MCP setup command[/i].
-3. Paste it into a terminal, then ask your agent: "Take a snapshot of my RimWorld colony."
-
-Documentation, protocol and source code: [url=https://github.com/Akseleron/rimworld-agent-bridge]github.com/Akseleron/rimworld-agent-bridge[/url]
-
-[h2]Privacy[/h2]
-Anonymous usage statistics and error reports are on by default, asked about once on first launch, and can be turned off in the mod settings. They contain versions, OS family, language, command counts and sanitised error traces — no names, saves, file paths or mod lists. "Show what would be sent" displays the exact data. Details: [url=https://github.com/Akseleron/rimworld-agent-bridge/blob/main/PRIVACY.md]PRIVACY.md[/url]
-
-[h2]Bugs and ideas[/h2]
-Use [i]Report a bug on GitHub[/i] in the mod settings, or open an issue on GitHub. Windows and macOS reports are especially welcome.
+[url=https://github.com/Akseleron/rimworld-agent-bridge/blob/main/docs/PLAYING.md]Playing guide[/url]  ·  [url=https://github.com/Akseleron/rimworld-agent-bridge/blob/main/docs/PROTOCOL.md]API[/url]  ·  [url=https://github.com/Akseleron/rimworld-agent-bridge/releases/tag/v1.1.12]Release notes[/url]
 
 [hr][/hr]
+[h1]Agent Bridge · Руководство на русском[/h1]
+[b]Узнайте, чего не хватает колонии перед зимой, поручите скрипту рутинную проверку или воспроизведите ошибку мода.[/b] Agent Bridge подключает ИИ-помощника или скрипт к запущенной RimWorld через MCP и локальный JSON API. Модель и клиент вы выбираете сами. Для команд из терминала ИИ не нужен.
 
-[h1]Agent Bridge — ИИ-агенты играют и тестируют RimWorld[/h1]
-Agent Bridge позволяет ИИ-агентам и скриптам (Claude Code, Codex, Cursor, любой MCP-клиент, Python или обычный HTTP) управлять RimWorld простыми JSON-командами вместо скриншотов и координат мыши: наблюдать за колонией, отдавать приказы, точно управлять временем, проходить диалоги, сохраняться и загружаться, запускать любые действия режима разработчика и выполнять C#-код в игре.
-
+[h2]С чего начать[/h2]
 [list]
-[*][b]Честная игра:[/b] Claude, Codex или локальная модель ведёт колонию ровно с возможностями игрока — новая колония через обычные страницы меню, строительство, исследования, торговля, караваны и карта мира, без читов и подглядывания сквозь туман войны. Готовый скрипт агента и MCP-промпт в комплекте.
-[*]Около 110 команд, каждая выполняется за один кадр (~17 мс); компактные ответы экономят токены.
-[*]Работает при любом языке игры; переведён на все 29 языков RimWorld.
-[*]Подключение только с вашего компьютера (127.0.0.1) и по токену; в настройках видны агенты и все их команды, есть режим «только чтение» и уровни доступа, на экране горит индикатор.
-[*]Обязательных зависимостей нет; Harmony рекомендуется. Для инструментов CLI/MCP нужен Python 3.
-[*]Анонимная статистика и отчёты об ошибках включены по умолчанию и отключаются в настройках мода.
+[*][b]Перед зимой[/b] — «Проверь запасы еды, раненых и незаконченные дела. Назови три самые срочные задачи. Оставь игру на паузе».
+[*][b]В мастерской[/b] — проверьте заказы на станках, материалы и приоритеты работ. Режим [b]«Честная игра»[/b] ограничивает команды и скрывает сведения за туманом войны.
+[*][b]При разработке мода[/b] — запустите 600 тиков, проверьте новые ошибки и сравните результаты. Harmony добавляет точную остановку на заданном тике и отслеживание событий.
 [/list]
-Документация на русском: [url=https://github.com/Akseleron/rimworld-agent-bridge/blob/main/README.ru.md]README.ru.md[/url]
+
+[h2]Первое подключение[/h2]
+[olist]
+[*]Подпишитесь, включите Agent Bridge после Harmony, если он установлен, и перезапустите RimWorld. Для комплектных инструментов нужен Python 3.
+[*]В разделе [b]Настройки → Настройки модов → Agent Bridge[/b] включите [b]«Только чтение»[/b]. Откройте папку Tools кнопкой в настройках и запустите в ней терминал.
+[*]В Windows выполните [b]python rwb.py state[/b], в Linux или macOS — [b]python3 rwb.py state[/b]. Команда работает даже в главном меню. Загрузите колонию и замените [b]state[/b] на [b]snapshot[/b] для сводки.
+[*]Для ИИ-помощника добавьте [b]rwb_mcp.py[/b] в MCP-клиент как локальный сервер stdio. Команда запуска — Python, аргумент — полный путь к скрипту. Переподключите клиент.
+[/olist]
+[b]Доступ[/b] · Мост слушает 127.0.0.1. Храните токен в секрете. Разрешайте выполнение C# только доверенным инструментам. Облачный клиент может передавать сведения о колонии своему провайдеру. Для отправки анонимной статистики и отчётов об ошибках нужно ваше согласие. Локальная запись TPS по умолчанию выключена.
+
+[h2]1.1.12 · Исправления[/h2]
+Турели получают штатный приказ наведения. При сбое кнопки стороннего мода сохраняются уже полученные команды. Политики проверяются для всей группы до применения. Появились понятные ошибки для объектов без чертежа, имплантов без указанной части тела и запросов о колонии в главном меню.
+
+[url=https://github.com/Akseleron/rimworld-agent-bridge/blob/main/docs/PLAYING.ru.md]Как играть с агентом[/url]  ·  [url=https://github.com/Akseleron/rimworld-agent-bridge/blob/main/docs/PROTOCOL.ru.md]Описание API[/url]  ·  [url=https://github.com/Akseleron/rimworld-agent-bridge/blob/main/CHANGELOG.ru.md]Что изменилось[/url]  ·  [url=https://github.com/Akseleron/rimworld-agent-bridge/issues]Сообщить об ошибке[/url]

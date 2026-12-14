@@ -94,6 +94,9 @@ namespace AgentBridge
             var p = G.Pawn(a); var def = G.Def<HediffDef>(a.Str("def"));
             if (a.Bool("remove", false)) { foreach (var h in p.health.hediffSet.hediffs.Where(h => h.def == def).ToList()) p.health.RemoveHediff(h); return "removed"; }
             var part = a.Str("part") is string pn ? p.health.hediffSet.GetNotMissingParts().FirstOrDefault(x => x.def.defName.Equals(pn, StringComparison.OrdinalIgnoreCase) || x.Label == pn) : null;
+            if (part == null && a.Has("part")) throw new CommandError("no matching intact body part on " + p.ThingID);
+            if (part == null && typeof(Hediff_AddedPart).IsAssignableFrom(def.hediffClass))
+                throw new CommandError(def.defName + " requires an intact body part (part)");
             var hediff = HediffMaker.MakeHediff(def, p, part);
             if (a.Has("severity")) hediff.Severity = a.Float("severity", hediff.Severity);
             p.health.AddHediff(hediff, part);
@@ -203,6 +206,10 @@ namespace AgentBridge
         [Command("quicktest", Access.Dev, "start a throwaway dev quick-test colony (unsaved); waits until playable")]
         private static object QuickTest(Args a)
         {
+            if (Current.ProgramState != ProgramState.Entry || Current.Game != null)
+                throw new CommandError("quicktest requires the main menu");
+            if (Find.WindowStack.Windows.Any(w => w is Page || w is Dialog_MessageBox))
+                throw new CommandError("close setup pages and answer open prompts first");
             LongEventHandler.QueueLongEvent(() => { Root_Play.SetupForQuickTestPlay(); PageUtility.InitGameStart(); }, "GeneratingMap", true, GameAndMapInitExceptionHandlers.ErrorWhileGeneratingMap);
             return new Pending(() => G.Playing && !LongEventHandler.AnyEventNowOrWaiting ? new { map = Find.CurrentMap.uniqueID } : null, Math.Max(a.Timeout, 300), () => "still generating");
         }

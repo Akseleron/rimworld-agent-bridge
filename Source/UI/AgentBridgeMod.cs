@@ -14,6 +14,9 @@ namespace AgentBridge
         public bool telemetry = true, crashReports = true, consentAsked, fairPlay;
         public int port = 8765;
         public string installId = "";
+        public bool compactOverlay = true, tpsCollect, tpsMigrationChecked;
+        public int overlayPosition;
+        public float overlayX = 1f, overlayY;
 
         public override void ExposeData()
         {
@@ -29,6 +32,12 @@ namespace AgentBridge
             Scribe_Values.Look(ref crashReports, "crashReports", true);
             Scribe_Values.Look(ref consentAsked, "consentAsked", false);
             Scribe_Values.Look(ref installId, "installId", "");
+            Scribe_Values.Look(ref compactOverlay, "compactOverlay", true);
+            Scribe_Values.Look(ref overlayPosition, "overlayPosition", 0);
+            Scribe_Values.Look(ref overlayX, "overlayX", 1f);
+            Scribe_Values.Look(ref overlayY, "overlayY", 0f);
+            Scribe_Values.Look(ref tpsCollect, "tpsCollect", false);
+            Scribe_Values.Look(ref tpsMigrationChecked, "tpsMigrationChecked", false);
         }
     }
 
@@ -37,13 +46,15 @@ namespace AgentBridge
         public static Settings Settings = new Settings();
         public static ModContentPack? Pack;
         private Vector2 scroll;
+        private Vector2 settingsScroll;
+        private float settingsHeight = 700;
         private string portBuffer = "";
 
         public AgentBridgeMod(ModContentPack content) : base(content)
         {
             Pack = content;
             Settings = GetSettings<Settings>();
-            if (string.IsNullOrEmpty(Settings.installId)) { Settings.installId = Guid.NewGuid().ToString("N"); WriteSettings(); }
+            if (string.IsNullOrEmpty(Settings.installId)) { Settings.installId = Guid.NewGuid().ToString("N"); Settings.Write(); }
             portBuffer = Settings.port.ToString();
         }
 
@@ -100,7 +111,6 @@ namespace AgentBridge
             l.CheckboxLabeled("AB_AllowDev".Translate(), ref s.allowDev);
             l.CheckboxLabeled("AB_AllowPower".Translate(), ref s.allowPower);
             l.CheckboxLabeled("AB_RequireDevMode".Translate(), ref s.requireDevMode);
-            l.CheckboxLabeled("AB_ShowOverlay".Translate(), ref s.showOverlay);
             if (ButtonPair(l, "AB_CopyMcp", "AB_CopyConnection", out bool second)) { if (second) Copy("descriptor: " + Bridge.DescriptorPath + "\nurl: http://127.0.0.1:" + Bridge.Port + "/\ntoken: " + Bridge.Token); else Copy(McpCommand); }
             if (ButtonPair(l, "AB_NewToken", "AB_OpenTools", out second)) { if (second) External.Open(External.FolderUri(ToolsDir), ToolsDir, "AB_FolderOpened"); else { Bridge.RegenerateToken(); Bridge.Clients.Clear(); } }
             l.GapLine();
@@ -113,14 +123,29 @@ namespace AgentBridge
             l.End();
 
             var r = new Listing_Standard();
-            r.Begin(right);
+            var settingsView = new Rect(0, 0, right.width - 18, Math.Max(right.height, settingsHeight));
+            Widgets.BeginScrollView(right, ref settingsScroll, settingsView);
+            r.Begin(settingsView);
+            r.Label("AB_StatusSection".Translate());
+            r.CheckboxLabeled("AB_ShowOverlay".Translate(), ref s.showOverlay);
+            bool legacy = !s.compactOverlay;
+            r.CheckboxLabeled("AB_StatusLegacy".Translate(), ref legacy);
+            s.compactOverlay = !legacy;
+            if (r.ButtonText("AB_StatusPosition".Translate(StatusOverlay.PositionLabel(s.overlayPosition))))
+                Find.WindowStack.Add(new FloatMenu(Enumerable.Range(0, 5).Select(i => new FloatMenuOption(StatusOverlay.PositionLabel(i), () => { s.overlayPosition = i; s.Write(); })).ToList()));
+            if (r.ButtonText("AB_StatusMove".Translate())) StatusOverlay.BeginMoving();
+            bool collect = s.tpsCollect;
+            r.CheckboxLabeled("AB_TpsEnable".Translate(), ref collect, "AB_TpsTip".Translate());
+            if (collect != s.tpsCollect) { s.tpsCollect = collect; s.tpsMigrationChecked = true; }
+            r.Label(StatusOverlay.RecorderLabel());
+            r.GapLine();
             r.Label("AB_Section_Agents".Translate());
             if (Bridge.Clients.Count == 0) { GUI.color = Color.gray; r.Label("AB_NoAgents".Translate()); GUI.color = Color.white; }
             foreach (var c in Bridge.Clients.Values.OrderByDescending(c => c.LastSeen).Take(8))
                 r.Label("AB_AgentLine".Translate(c.Name, c.Requests, c.Errors, c.LastCommand, (int)(DateTime.Now - c.LastSeen).TotalSeconds));
             r.GapLine();
             r.Label("AB_Section_Recent".Translate());
-            var listRect = r.GetRect(Math.Max(100f, right.height - r.CurHeight - 10f));
+            var listRect = r.GetRect(Math.Max(150f, right.height - r.CurHeight - 10f));
             var recent = Bridge.RecentLog.AsEnumerable().Reverse().Take(100).ToList();
             var view = new Rect(0, 0, listRect.width - 16f, recent.Count * 22f);
             Widgets.BeginScrollView(listRect, ref scroll, view);
@@ -132,12 +157,14 @@ namespace AgentBridge
             }
             GUI.color = Color.white;
             Widgets.EndScrollView();
+            settingsHeight = r.CurHeight + 10;
             r.End();
+            Widgets.EndScrollView();
         }
     }
 
     /// <summary>Small top-centre label while an agent is acting, so the player always knows the game is driven.</summary>
-    internal static class Overlay
+    internal static class LegacyOverlay
     {
         internal static void Draw()
         {

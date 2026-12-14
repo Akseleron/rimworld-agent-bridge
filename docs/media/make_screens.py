@@ -64,7 +64,7 @@ render('2-map', title('Agents read the map as text', 'One character per cell —
 # 3. player stays in control
 render('3-control', title('You stay in control', 'Fair play, read-only mode, permission levels, and every command agents send')
        + image(src/'settings.png', 80, 200, 1080, 810) + term(1200, 200, 640, 700, [
-           ('out', 'Works with'), ('ok', '  Claude Code, Codex, Cursor,'), ('ok', '  any MCP client, curl, Python'), ('gap', ''),
+           ('out', 'Works with'), ('ok', '  local AI assistants,'), ('ok', '  any MCP client, curl, Python'), ('gap', ''),
            ('out', 'Talks only to 127.0.0.1 + token'), ('gap', ''),
            ('out', '~110 commands:'), ('ok', '  orders, gizmos, menus, dialogs'), ('ok', '  trade, caravans, world map'), ('ok', '  exact ticks, event waits'), ('ok', '  save / load, new colony'), ('gap', ''),
            ('out', 'Fair play: an AI plays with'), ('ok', '  only a player\'s abilities'), ('gap', ''),

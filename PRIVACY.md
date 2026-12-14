@@ -7,7 +7,7 @@ control the game; nothing on the network can.
 
 ## Anonymous statistics and error reports
 
-Both are **on by default**, asked about once on first launch, and can be turned off at any time in
+Both options are **on by default**. Sending starts only after you agree. You can turn either option off in
 *Options → Mod settings → Agent Bridge*. "Show what would be sent" displays the exact payload.
 
 **Collected**
@@ -16,7 +16,7 @@ Both are **on by default**, asked about once on first launch, and can be turned 
 - Agent Bridge version, RimWorld version, runtime (coreclr/mono), OS family (Unix/Win32NT), game language
 - session length in minutes, whether Harmony is present
 - per-command success/error counts (only names of registered commands)
-- agent *kinds* that connected (claude, codex, mcp, curl, other) — never the raw client string
+- agent *kinds* that connected (MCP, curl, other client categories) — never the raw client string
 - for Agent Bridge failures: exception type, command name, a hash signature and up to 12 stack frames with your home
   directory, user name and absolute paths removed
 

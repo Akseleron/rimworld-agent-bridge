@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
 using RimWorld;
 using Verse;
 
@@ -25,14 +26,41 @@ namespace AgentBridge
         /// Fair play hides them, so an agent cannot use them even when the player has Dev mode on.</summary>
         public static bool DevOnly(string? label) => Bridge.Settings.fairPlay && label != null && label.IndexOf("dev:", StringComparison.OrdinalIgnoreCase) >= 0;
 
-        /// <summary>Fair play: things under fog of war are invisible to the agent, as to the player.</summary>
-        public static bool Seen(Thing t)
+        private static readonly FieldInfo? ContentsKnown = typeof(Building_Casket).GetField("contentsKnown", BindingFlags.Instance | BindingFlags.NonPublic);
+
+        internal static bool HiddenFromPlayer(Pawn pawn)
         {
-            if (!Bridge.Settings.fairPlay) return true;
-            // Held things (in a casket, a container) count by their holder's cell; psychically invisible pawns stay hidden.
-            if (t.MapHeld != null && t.PositionHeld.Fogged(t.MapHeld)) return false;
-            return !(t is Pawn p && p.IsHiddenFromPlayer());
+            if (!DebugSettings.showHiddenPawns) return pawn.IsHiddenFromPlayer();
+            // Повторяем обычные условия InvisibilityUtility без переключения глобальной настройки разработчика.
+            if (pawn.Faction == RimWorld.Faction.OfPlayer) return false;
+            foreach (var hediff in pawn.health.hediffSet.hediffs)
+            {
+                var invisibility = hediff.TryGetComp<HediffComp_Invisibility>();
+                if (invisibility != null && !invisibility.Props.visibleToPlayer && !invisibility.PsychologicallyVisible) return true;
+            }
+            return false;
         }
+
+        internal static bool VisibleOnMap(Thing t)
+        {
+            var root = t.SpawnedParentOrMe;
+            var map = root?.Map ?? t.MapHeld;
+            var cell = root?.Position ?? t.PositionHeld;
+            if (map == null || !cell.InBounds(map) || cell.Fogged(map)) return false;
+            if (t is Pawn pawn && HiddenFromPlayer(pawn)) return false;
+            // AllPawns включает содержимое неоткрытых древних капсул и переносимых пешек.
+            for (var holder = t.ParentHolder; holder != null; holder = holder.ParentHolder)
+            {
+                if (holder is Building_Casket casket && ContentsKnown?.GetValue(casket) is not true) return false;
+                if (holder is Pawn carrier && HiddenFromPlayer(carrier)) return false;
+            }
+            return true;
+        }
+
+        public static bool Seen(Thing t) => !Bridge.Settings.fairPlay || VisibleOnMap(t);
+
+        internal static Faction? VisibleFaction(Faction? faction)
+            => Bridge.Settings.fairPlay && faction?.Hidden == true ? null : faction;
 
         /// <summary>Gizmo owners: things by ThingID, or world objects as caravan:ID / wo:ID.</summary>
         public static ISelectable Selectable(string id)
@@ -51,7 +79,7 @@ namespace AgentBridge
             Thing? t = null;
             // Pawns first: the usual target, a short list, and they include pawns that are carried or in containers.
             foreach (var map in Find.Maps) if ((t = map.mapPawns.AllPawns.FirstOrDefault(p => p.ThingID == id)) != null) break;
-            if (t == null && ThingIndex().TryGetValue(id, out var cached) && !cached.Destroyed) t = cached;
+            if (t == null && ThingIndex().TryGetValue(id, out var cached) && cached.Spawned) t = cached;
             // Miss: the thing may have been spawned after this frame's index was built (spawn + use in one batch).
             if (t == null) foreach (var map in Find.Maps) if ((t = map.listerThings.AllThings.FirstOrDefault(x => x.ThingID == id)) != null) { index![id] = t; break; }
             if (t == null) throw new CommandError("no thing '" + id + "' (ids look like Human123; see pawns/things)");
@@ -113,14 +141,13 @@ namespace AgentBridge
             return tile;
         }
 
-        /// <summary>Pawns taking direct orders (draft, move, attack, gear). In fair play the vanilla gate: a colonist not
-        /// in a mental state or a lord's control, or a controlled colony mech.</summary>
+        /// <summary>Доступность конкретного приказа проверяется отдельно от принадлежности пешки игроку.</summary>
         public static List<Pawn> ControlledPawns(Args a)
         {
             var pawns = OwnPawns(a);
             if (Bridge.Settings.fairPlay)
                 foreach (var p in pawns)
-                    if (!p.IsColonistPlayerControlled && !p.IsColonyMechPlayerControlled && !p.IsColonySubhumanPlayerControlled) throw new CommandError("fair-play mode: " + p.ThingID + " does not take direct orders now (mental state, downed, lord duty or uncontrolled mech)");
+                    if (!p.IsPlayerControlled) throw new CommandError("fair-play mode: " + p.ThingID + " is not currently player-controlled");
             return pawns;
         }
 
@@ -155,7 +182,14 @@ namespace AgentBridge
                 ?? Find.FactionManager.FirstFactionOfDef(Def<FactionDef>(f));
         }
 
-        public static LocalTargetInfo Target(Args a) => a.Has("target") ? new LocalTargetInfo(Thing(a.Need("target"))) : new LocalTargetInfo(Cell(a));
+        public static LocalTargetInfo Target(Args a)
+        {
+            if (!a.Has("target")) return new LocalTargetInfo(Cell(a));
+            var target = Thing(a.Need("target"));
+            if (Bridge.Settings.fairPlay && (target.SpawnedParentOrMe?.Map ?? target.MapHeld) != Map)
+                throw new CommandError("target is not on the current map");
+            return new LocalTargetInfo(target);
+        }
 
         /// <summary>Runs code while UI.MouseCell reports the given cell (needs Harmony; otherwise the real cursor is used).</summary>
         public static T AtCell<T>(IntVec3 cell, Func<T> f)
@@ -166,19 +200,28 @@ namespace AgentBridge
 
         public static bool Has(this string s, string part) => s.IndexOf(part, StringComparison.OrdinalIgnoreCase) >= 0;
 
+        private static object? JobTarget(Pawn pawn)
+        {
+            if (pawn.CurJob?.targetA is not LocalTargetInfo target || !target.IsValid) return null;
+            if (!Bridge.Settings.fairPlay) return target;
+            if (target.HasThing) return VisibleOnMap(target.Thing) ? target : null;
+            var map = pawn.MapHeld;
+            return map != null && target.Cell.InBounds(map) && !target.Cell.Fogged(map) ? target : null;
+        }
+
         public static object PawnBrief(Pawn p) => new
         {
-            id = p.ThingID, name = p.LabelShortCap, kind = p.kindDef?.defName, faction = p.Faction?.Name, pos = p.Spawned ? (object)p.Position : null,
+            id = p.ThingID, name = p.LabelShortCap, kind = p.kindDef?.defName, faction = VisibleFaction(p.Faction)?.Name, pos = p.Spawned ? (object)p.Position : null,
             hostile = p.HostileTo(RimWorld.Faction.OfPlayer) ? true : (bool?)null, drafted = p.Drafted ? true : (bool?)null,
             downed = p.Downed ? true : (bool?)null, dead = p.Dead ? true : (bool?)null,
-            health = p.health?.summaryHealth?.SummaryHealthPercent, job = p.CurJob?.def.defName, jobTarget = p.CurJob?.targetA.IsValid == true ? (object)p.CurJob.targetA : null,
+            health = p.health?.summaryHealth?.SummaryHealthPercent, job = p.CurJob?.def.defName, jobTarget = JobTarget(p),
             mood = p.needs?.mood?.CurLevelPercentage, weapon = p.equipment?.Primary?.def.defName,
         };
 
         public static object ThingBrief(Thing t) => new
         {
             id = t.ThingID, def = t.def.defName, label = t.LabelCap.ToString(), pos = t.Spawned ? (object)t.Position : null, stack = t.stackCount > 1 ? t.stackCount : (int?)null,
-            hp = t.def.useHitPoints ? t.HitPoints : (int?)null, maxHp = t.def.useHitPoints ? t.MaxHitPoints : (int?)null, faction = t.Faction?.Name,
+            hp = t.def.useHitPoints ? t.HitPoints : (int?)null, maxHp = t.def.useHitPoints ? t.MaxHitPoints : (int?)null, faction = VisibleFaction(t.Faction)?.Name,
             category = t.def.category.ToString(), forbidden = t.IsForbidden(RimWorld.Faction.OfPlayer) ? true : (bool?)null,
         };
     }

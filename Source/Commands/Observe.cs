@@ -49,7 +49,7 @@ namespace AgentBridge
                 date = playing ? GenDate.DateFullStringAt(GenTicks.TicksAbs, Find.WorldGrid.LongLatOf(Find.CurrentMap.Tile)) : null,
                 map = playing ? Find.CurrentMap.uniqueID : (int?)null,
                 maps = game?.Maps.Select(m => new { id = m.uniqueID, size = new[] { m.Size.x, m.Size.z }, home = m.IsPlayerHome }).ToList(),
-                selected = playing ? Find.Selector.SelectedObjects.OfType<Thing>().Select(t => t.ThingID).ToList() : null,
+                selected = playing ? Find.Selector.SelectedObjects.OfType<Thing>().Where(G.Seen).Select(t => t.ThingID).ToList() : null,
                 targeting = playing && Find.Targeter.IsTargeting ? true : (bool?)null,
                 forcePause = Find.WindowStack?.WindowsForcePause == true ? true : (bool?)null,
                 debugTool = DebugTools.curTool != null ? true : (bool?)null,
@@ -66,7 +66,7 @@ namespace AgentBridge
             {
                 state = State(a),
                 map = playing ? MapInfo(a) : null,
-                colonists = playing ? Find.CurrentMap.mapPawns.FreeColonistsSpawned.Select(G.PawnBrief).ToList() : null,
+                colonists = playing ? Find.CurrentMap.mapPawns.FreeColonistsSpawned.Where(G.Seen).Select(G.PawnBrief).ToList() : null,
                 hostiles = playing ? Find.CurrentMap.mapPawns.AllPawnsSpawned.Where(p => p.HostileTo(Faction.OfPlayer) && !p.Dead && G.Seen(p)).Take(50).Select(G.PawnBrief).ToList() : null,
                 alerts = playing ? Alerts(a) : null,
                 feed = Feed.Since(a.Long("after", Feed.Last), null, a.Int("limit", 50), Bridge.Settings.fairPlay),
@@ -206,14 +206,14 @@ namespace AgentBridge
         internal static object Windows(Args a) => (Find.WindowStack?.Windows ?? new List<Window>()).Select((w, i) => new { w, i }).Where(x => !(x.w is ImmediateWindow)).Select(x => new
         {
             index = x.i, type = x.w.GetType().Name, title = x.w.optionalTitle, forcePause = x.w.forcePause ? true : (bool?)null,
-            text = (x.w as Dialog_MessageBox)?.text.ToString() ?? (x.w is Dialog_NodeTree nt ? Ui.NodeOf(nt)?.text.ToString() : null),
-            buttons = x.w is Dialog_MessageBox m ? new[] { m.buttonAText, m.buttonBText, m.buttonCText }.Where(b => b != null).ToList() : null,
-            options = x.w is FloatMenu fm ? Ui.FloatOptions(fm).Where(o => !G.DevOnly(o.Label)).Select(o => o.Label).ToList() : x.w is Dialog_NodeTree n2 ? Ui.NodeOptions(n2) : null,
+            text = x.w is Dialog_ModMismatch ? "ModsMismatchWarningText".Translate().ToString() : (x.w as Dialog_MessageBox)?.text.ToString() ?? (x.w is Dialog_NodeTree nt ? Ui.NodeOf(nt)?.text.ToString() : null),
+            buttons = x.w is Dialog_ModMismatch ? new List<string> { "GoBack".Translate().ToString(), "LoadAnyway".Translate().ToString() } : x.w is Dialog_MessageBox m ? new[] { m.buttonAText, m.buttonBText, m.buttonCText }.Where(b => b != null).ToList() : null,
+            options = x.w is Dialog_ModMismatch ? new List<string> { "cancel", "load-current" } : x.w is FloatMenu fm ? Ui.FloatOptions(fm).Where(o => !G.DevOnly(o.Label)).Select(o => o.Label).ToList() : x.w is Dialog_NodeTree n2 ? Ui.NodeOptions(n2) : null,
         }).ToList();
 
         [Command("gizmos", Access.Read, "command buttons of a thing or caravan {id: ThingID | caravan:ID}; use 'key' (language-independent) with gizmo")]
         private static object Gizmos(Args a)
-            => Ui.GizmosOf(G.Selectable(a.Need("id"))).Select((g, i) => new { index = i, key = Ui.GizmoKey(g), label = Ui.GizmoLabel(g), disabled = g.Disabled ? g.disabledReason ?? "disabled" : null }).ToList();
+            => Ui.GizmosOf(G.Selectable(a.Need("id"))).Select((g, i) => new { index = i, key = g.Key, label = g.Label, disabled = g.Disabled }).ToList();
 
         [Command("menu", Access.Read, "right-click options for pawns at a cell or thing {pawns:[ids], x,z | target:id}")]
         private static object Menu(Args a) => Ui.MenuOptions(a).Select((o, i) => new { index = i, label = o.Label, disabled = o.Disabled ? true : (bool?)null }).ToList();
@@ -275,9 +275,56 @@ namespace AgentBridge
         [Command("factions", Access.Read, "factions with goodwill and hostility")]
         private static object Factions(Args a) => Find.FactionManager.AllFactionsListForReading.Where(f => !Bridge.Settings.fairPlay || !f.Hidden).Select(f => new { id = f.loadID, name = f.Name, def = f.def.defName, goodwill = f.IsPlayer ? (int?)null : f.PlayerGoodwill, hostile = !f.IsPlayer && f.HostileTo(Faction.OfPlayer) ? true : (bool?)null, defeated = f.defeated ? true : (bool?)null }).ToList();
 
-        [Command("quests", Access.Read, "available and ongoing quests")]
-        private static object Quests(Args a) => Find.QuestManager.QuestsListForReading.Where(q => (q.State == QuestState.NotYetAccepted || q.State == QuestState.Ongoing) && !q.hidden && !q.hiddenInUI)
-            .Select(q => new { id = q.id, name = q.name, state = q.State.ToString(), desc = a.Bool("text", false) ? q.description.ToString() : null }).ToList();
+        [Command("quests", Access.Read, "available and ongoing quests with reward choices (pass index as choice to quest-accept); text=true adds descriptions and eligible accepter IDs")]
+        private static object Quests(Args a)
+        {
+            bool text = a.Bool("text", false);
+            return Find.QuestManager.QuestsListForReading
+                .Where(q => !q.hidden && !q.hiddenInUI && (q.State == QuestState.NotYetAccepted || q.State == QuestState.Ongoing))
+                .Select(q => QuestInfo(q, text)).ToList();
+        }
+
+        private static object QuestInfo(Quest q, bool text)
+        {
+            bool offered = q.State == QuestState.NotYetAccepted;
+            var groups = offered ? q.PartsListForReading.OfType<QuestPart_Choice>().Take(2).ToList() : null;
+            bool acceptInGame = groups?.Count > 1;
+            var group = acceptInGame ? null : groups?.FirstOrDefault();
+            // Сохраняем исходные индексы даже при пропуске вариантов, не показанных игрой.
+            var choices = group?.choices.Select((choice, index) => new
+            {
+                index,
+                label = string.Join(", ", Orders.VisibleRewards(choice).Select(RewardLabel)),
+                requiresAccepter = Orders.RequiresAccepter(q, group, choice)
+            }).Where(c => c.label.Length != 0).ToList();
+            bool? requiresAccepter = offered && groups?.Count == 0 ? q.RequiresAccepter : null;
+            bool needsPawn = requiresAccepter == true || choices?.Any(c => c.requiresAccepter) == true;
+            return new
+            {
+                id = q.id, name = q.name, state = q.State.ToString(), desc = text ? q.description.ToString() : null,
+                choices, requiresAccepter, acceptInGame = acceptInGame ? true : (bool?)null,
+                accepters = text && needsPawn ? PawnsFinder.AllMapsCaravansAndTravellingTransporters_Alive_FreeColonists_NoSuspended
+                    .Where(p => QuestUtility.CanPawnAcceptQuest(p, q)).Select(p => p.ThingID).ToList() : null
+            };
+        }
+
+        private static string RewardLabel(Reward reward)
+        {
+            if (reward is Reward_Pawn pawn)
+                return pawn.detailsHidden ? "Reward_Unknown_Label".Translate().ToString() : "PawnQuestReward".Translate(pawn.pawn).ToString();
+            if (reward is Reward_Items items)
+                return string.Join(", ", items.ItemsListForReading.Select(t => t.LabelCap.ToString()));
+            if (reward is Reward_DefinedThingDef single)
+                return single.thingDef.LabelCap.ToString();
+            // У модифицированных наград описание может требовать контекст генерации задания.
+            try
+            {
+                string label = reward.GetDescription(default);
+                if (!string.IsNullOrEmpty(label)) return label;
+            }
+            catch (Exception) { }
+            return "Reward_Unknown_Label".Translate().ToString();
+        }
 
         [Command("world", Access.Read, "world tile info {tile?}, player caravans and settlements")]
         private static object World(Args a)

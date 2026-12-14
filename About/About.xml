@@ -3,7 +3,7 @@
   <name>Agent Bridge</name>
   <author>Akseleron</author>
   <packageId>akseleron.agentbridge</packageId>
-  <modVersion>1.1.7</modVersion>
+  <modVersion>1.1.12</modVersion>
   <url>https://github.com/Akseleron/rimworld-agent-bridge</url>
   <supportedVersions>
     <li>1.7</li>
@@ -11,17 +11,11 @@
   <loadAfter>
     <li>brrainz.harmony</li>
   </loadAfter>
-  <description>Control RimWorld from AI agents and scripts — Claude Code, Codex, any MCP client or plain HTTP — without screenshots or mouse coordinates.
+  <description>Connect RimWorld 1.7 to a local script or AI assistant through MCP and a JSON API. Read a colony report, manage work priorities, inspect bills and test mods. No AI account is needed for scripts.
 
-Fair play lets any AI play your colony with exactly a player's abilities — no cheats.
+Start with Read-only in the mod settings. Enable Fair play for orders with restricted access. Only trusted tools should have permission to execute C#.
 
-A local JSON server (127.0.0.1 only, token-protected) exposes ~110 commands: observe the colony (snapshot, pawns, text map, alerts, events), give orders (draft, move, attack, gizmos with targeting, right-click menus, designations, construction, work priorities), manage time precisely (run N ticks, wait for events), handle dialogs and letters, save/load, run any Dev-mode debug action, and — for modders — reflect on live objects and run C# in the game.
+The bridge listens on 127.0.0.1 and requires a token. Python 3 runs the included tools. Harmony is optional and adds precise tick stops, cell targeting and event hooks.
 
-• Works in every language: commands use defNames and stable keys, not translated labels.
-• No required dependencies. Harmony, if present, adds cell targeting, exact tick stops and event hooks.
-• Other mods can add their own commands without depending on this one.
-• Mod settings: read-only mode, permission levels, connected-agent list, recent commands, on-screen indicator.
-• Optional anonymous statistics and error reports (can be turned off; see PRIVACY.md).
-
-Tools (CLI and MCP server) are in the Tools folder; see README on GitHub.</description>
+Setup and examples are in README.md and README.ru.md.</description>
 </ModMetaData>

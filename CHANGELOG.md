@@ -2,6 +2,37 @@
 
 **English** · [Русский](CHANGELOG.ru.md)
 
+## 1.1.12
+- Handle colony queries at the main menu, missing pawn policy trackers, invalid blueprints and missing body parts before making changes.
+- Use turret targeting for turrets. Keep available gizmos when another mod fails while listing commands.
+- Agent requests can require fair play with `requireFairPlay=true`. Live tests require `--use-current` to modify a loaded test colony.
+- Improved quest reward selection, pawn visibility, dialog handling and server restarts. Only the player can answer the telemetry prompt through the UI.
+- Release staging preserves the previous package and refuses unrelated folders.
+
+## 1.1.11
+- Removed the compact indicator background. Eight cached ring segments replace sixteen; animation advances twice per second only for running tasks and profiling. TPS recording and confirmation waiting have static indicators.
+- Escape now restores the position from before dragging, including the previous visibility setting.
+- Reworked the Workshop description with English and Russian setup guides and clearer permissions, time control and statistics instructions. Local TPS recording stays off by default; usage statistics and error reporting retain their existing defaults and consent flow.
+
+## 1.1.10
+- Integrated the existing animated mini-indicator into the mod: one compact status block for real operations, profiling progress, local TPS recording and request errors. Details and controls open on click; the previous text indicator remains selectable.
+- Saved screen-relative positioning, corner presets and drag placement; bounds are clamped after UI-scale/resolution changes. The default is top right, below overlapping colonist portraits; modal windows retain input priority.
+- Optional local TPS recording, off by default: five-second wall-clock samples, pause/speed-transition and instrumented-interval markers, bounded error summaries. Detailed profiling remains separate and never starts automatically.
+- Local files are written by a background worker with a 32-record queue and four rotating files of at most 8 MiB. Collection drains on disable/exit and resumes for a loaded game. A live legacy collector heartbeat prevents duplicate recording and preserves the existing opt-in.
+- Release tooling can package a SkipModCopy build without overwriting the DLL loaded by the game; the separate ActivityIndicator DLL is superseded by the integrated UI.
+
+## 1.1.9
+- `errors`: bounded, incremental warning/error groups with repeat counts, UTC timestamps, sanitized stack traces and tentative assembly attribution.
+- `profile start|status|stop`: opt-in inclusive timings for ticks, pawn categories, jobs and map component ticks; 1–60 seconds, automatic hook removal, no game advancement.
+- `operations`: bounded journal of pending command states, including confirmation, completion, error, timeout and disconnection. Pending responses include an operation ID; mod-mismatch loads remain observable after confirmation.
+- Pending command failures run timeout cleanup; profiling stops on game or permission changes and server shutdown.
+
+## 1.1.8
+- Save loading reports a mod-list mismatch with the dialog text and available actions instead of silently waiting until timeout.
+- Explicitly load with the current mod list using `window button=load-current` or `load currentMods=true`; the bridge does not change the mod list.
+- `window expectedType=...` rejects an action if the selected dialog type changed.
+- An unknown `window button` now returns an error without closing the dialog.
+
 ## 1.1.7
 - `screenshot` no longer fails when the name is taken: the default name had one-second precision, so a second shot in
   the same second failed with "exists" (42% of all screenshot calls in the statistics). A taken name now gets a number
@@ -105,7 +136,7 @@ Fixes from a full code review.
 - **Colony management**: `policies`, `assign` (apparel/food/drug policy, medical care, allowed area), `area-edit`,
   `storage`, `prisoner`, `colony`, `research-set`.
 - `menu`/`menu-choose` accept `target=<id>` (moving traders and animals); `tick` reports `blocked-by-window` right away.
-- **Agent player** `Tools/rwb_agent.py`: Claude (official SDK) or any OpenAI-compatible/local model plays fairly;
+- **Agent player** `Tools/rwb_agent.py`: the Anthropic SDK or any OpenAI-compatible/local model plays fairly;
   MCP prompt `play_rimworld`. Tests: `rwb_playtest.py` (24 checks), `tests/test_agent_loop.py`.
 
 ## 1.0.0 — first Steam Workshop release

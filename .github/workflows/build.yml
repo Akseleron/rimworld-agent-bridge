@@ -14,17 +14,20 @@ jobs:
       - run: dotnet build Source/AgentBridge.csproj -c Release --nologo
       - name: Check languages
         run: python Tools/check_languages.py
-      - name: Python tools compile
-        run: python -m py_compile Tools/rwb.py Tools/rwb_mcp.py Tools/rwb_smoke.py
+      - name: Check Python tools
+        run: python -m compileall -q Tools
+      - name: Offline Python tests
+        if: matrix.os == 'ubuntu-latest'
+        run: python -m unittest discover -s Tools/tests
+      - name: Agent safety tests on Windows
+        if: matrix.os == 'windows-latest'
+        run: python Tools/tests/test_agent_safety.py
+      - run: dotnet run --project Tools/tests/status -c Release
+      - run: dotnet run --project Tools/tests/diagnostics -c Release
+      - name: Stage the same package as Workshop
+        run: python Tools/make_release.py "${{ runner.temp }}/AgentBridge-release"
       - if: matrix.os == 'ubuntu-latest'
         uses: actions/upload-artifact@v4
         with:
           name: AgentBridge
-          path: |
-            About/
-            1.7/
-            Languages/
-            Tools/*.py
-            README.md
-            LICENSE
-            PRIVACY.md
+          path: ${{ runner.temp }}/AgentBridge-release/

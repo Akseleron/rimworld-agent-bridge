@@ -27,7 +27,8 @@ namespace AgentBridge
 
         public static Server? Start(int wanted, Handler handler)
         {
-            for (int port = wanted; port < wanted + 10; port++)
+            if (wanted < 1 || wanted > IPEndPoint.MaxPort) return null;
+            for (int port = wanted; port <= Math.Min(wanted + 9, IPEndPoint.MaxPort); port++)
             {
                 var l = new TcpListener(IPAddress.Loopback, port);
                 try { l.Start(); }
@@ -64,11 +65,11 @@ namespace AgentBridge
             lock (clients) { if (!running) { client.Close(); return; } clients.Add(client); }
             using (client)
             {
-                client.NoDelay = true;
-                client.ReceiveTimeout = 15 * 60 * 1000;  // idle keep-alive connections are dropped after 15 minutes
-                var stream = client.GetStream();
                 try
                 {
+                    client.NoDelay = true;
+                    client.ReceiveTimeout = 15 * 60 * 1000;
+                    var stream = client.GetStream();
                     while (running)
                     {
                         string? requestLine = ReadLine(stream);

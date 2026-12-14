@@ -112,10 +112,32 @@ namespace AgentBridge
             }, Math.Max(a.Timeout, 300), () => new { waiting = true });
         }
 
-        [Command("newgame", Access.Act, "start a colony through all setup pages {scenario?, storyteller?, difficulty?, seed?, coverage?, ideo=classic, timeout=600}; waits until playable")]
+        private static Dialog_MessageBox? MessageBox => Find.WindowStack.Windows.OfType<Dialog_MessageBox>().LastOrDefault();
+
+        private static bool IsWorkWarning(Dialog_MessageBox box)
+        {
+            var disabled = StartingPawnUtility.RequiredWorkTypesDisabledForEveryone()
+                .Select(w => "  - " + w.gerundLabel.CapitalizeFirst()).ToList();
+            return disabled.Count != 0 && box.GetType() == typeof(Dialog_MessageBox) && !box.buttonADestructive &&
+                box.text.ToString() == "ConfirmRequiredWorkTypeDisabledForEveryone".Translate(string.Join(Environment.NewLine, disabled)).ToString();
+        }
+
+        private static void DismissIntro()
+        {
+            var intro = Find.WindowStack.Windows.OfType<Dialog_NodeTree>().LastOrDefault();
+            var owner = intro?.closeAction?.Method.DeclaringType;
+            if (intro != null && (owner == typeof(ScenPart_GameStartDialog) || owner?.DeclaringType == typeof(ScenPart_GameStartDialog))
+                && Ui.NodeOf(intro)?.options is { Count: 1 } options && options[0].resolveTree && !options[0].disabled)
+                intro.Close(false);
+            Find.TickManager.CurTimeSpeed = TimeSpeed.Paused;
+        }
+
+        [Command("newgame", Access.Act, "start a colony through all setup pages {scenario?, storyteller?, difficulty?, seed?, coverage?, ideo=classic, dismissIntro=false, timeout=600}; waits until playable")]
         private static object Start(Args a)
         {
             if (Current.ProgramState != ProgramState.Entry) throw new CommandError("only from the main menu (main-menu first)");
+            if (MessageBox != null) throw new CommandError("answer the open prompt before starting a new game");
+            Dialog_MessageBox? workWarning = null;
             if (!(Top is Page)) Find.WindowStack.Add(new Page_SelectScenario());
             var log = new List<string>();
             Page? pressed = null;
@@ -123,12 +145,19 @@ namespace AgentBridge
             return new Pending(() =>
             {
                 if (LongEventHandler.AnyEventNowOrWaiting) return null;
-                if (G.Playing) return new { started = true, map = Find.CurrentMap.uniqueID, steps = log };
-                if (Find.WindowStack.Windows.OfType<Dialog_MessageBox>().LastOrDefault() is Dialog_MessageBox box)
+                if (G.Playing)
                 {
-                    // Warnings such as "no one can cook": accept, as a player clicking through would, and report it.
+                    if (a.Bool("dismissIntro", false)) DismissIntro();
+                    return new { started = true, map = Find.CurrentMap.uniqueID, steps = log };
+                }
+                if (MessageBox is Dialog_MessageBox box)
+                {
+                    if (box != workWarning || Top != pressed || !IsWorkWarning(box))
+                        return new { started = false, blocked = box.GetType().Name, steps = log };
+                    workWarning = null;
                     log.Add("confirmed: " + box.text.ToString().Split('\n')[0]);
-                    (box.buttonAAction ?? box.acceptAction)?.Invoke(); box.Close(false);
+                    box.buttonAAction?.Invoke();
+                    box.Close(false);
                     return null;
                 }
                 var p = Top;
@@ -144,7 +173,9 @@ namespace AgentBridge
                     else try { PageSet(args); } catch (CommandError) { }
                     log.Add(p.GetType().Name);
                     pressed = p;
+                    if (MessageBox != null) return new { started = false, blocked = MessageBox.GetType().Name, steps = log };
                     if (!Press(p)) return new { started = false, stuck = p.GetType().Name, steps = log };
+                    if (p is Page_ConfigureStartingPawns) workWarning = MessageBox;
                 }
                 catch (Exception e) { return new CommandError("newgame failed on " + p.GetType().Name + ": " + (e.InnerException ?? e).Message); }
                 return null;

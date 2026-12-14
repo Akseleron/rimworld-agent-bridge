@@ -222,16 +222,50 @@ namespace AgentBridge
         [Command("assign", Access.Act, "assign policies to pawns {ids, apparel?, food?, drugs?, medical?, area? ('' = unrestricted)}")]
         private static object Assign(Args a)
         {
-            T Find<T>(IEnumerable<T> all, string name, Func<T, string> label) => all.FirstOrDefault(x => label(x).Equals(name, StringComparison.OrdinalIgnoreCase)) ?? throw new CommandError("no policy '" + name + "'; see policies");
-            foreach (var p in G.OwnPawns(a))
+            T Find<T>(IEnumerable<T> all, string name, Func<T, string> label) =>
+                all.FirstOrDefault(x => string.Equals(label(x), name, StringComparison.OrdinalIgnoreCase))
+                    ?? throw new CommandError("no policy '" + name + "'; see policies");
+            var pawns = G.OwnPawns(a);
+            var changes = new List<Action>();
+            // Сначала проверяем всю группу. У животных и мехов есть только часть настроек.
+            foreach (var p in pawns)
             {
-                if (a.Str("apparel") is string ap) p.outfits.CurrentApparelPolicy = Find(Current.Game.outfitDatabase.AllOutfits, ap, x => x.label);
-                if (a.Str("food") is string fo) p.foodRestriction.CurrentFoodPolicy = Find(Current.Game.foodRestrictionDatabase.AllFoodRestrictions, fo, x => x.label);
-                if (a.Str("drugs") is string dr) p.drugs.CurrentPolicy = Find(Current.Game.drugPolicyDatabase.AllPolicies, dr, x => x.label);
-                if (a.Str("medical") is string me) p.playerSettings.medCare = (MedicalCareCategory)Enum.Parse(typeof(MedicalCareCategory), me, true);
-                if (a.Has("area")) p.playerSettings.AreaRestrictionInPawnCurrentMap = a.Str("area") is string ar && ar.Length > 0 ? Find(p.Map.areaManager.AllAreas.Where(x => x.AssignableAsAllowed()), ar, x => x.Label) : null;
+                CommandError Unsupported(string setting) => new CommandError(p.ThingID + " does not support " + setting);
+                if (a.Str("apparel") is string ap)
+                {
+                    var outfits = p.outfits ?? throw Unsupported("apparel");
+                    var policy = Find(Current.Game.outfitDatabase.AllOutfits, ap, x => x.label);
+                    changes.Add(() => outfits.CurrentApparelPolicy = policy);
+                }
+                if (a.Str("food") is string fo)
+                {
+                    var food = p.foodRestriction ?? throw Unsupported("food");
+                    var policy = Find(Current.Game.foodRestrictionDatabase.AllFoodRestrictions, fo, x => x.label);
+                    changes.Add(() => food.CurrentFoodPolicy = policy);
+                }
+                if (a.Str("drugs") is string dr)
+                {
+                    var drugs = p.drugs ?? throw Unsupported("drugs");
+                    var policy = Find(Current.Game.drugPolicyDatabase.AllPolicies, dr, x => x.label);
+                    changes.Add(() => drugs.CurrentPolicy = policy);
+                }
+                if (a.Str("medical") is string me)
+                {
+                    var settings = p.playerSettings ?? throw Unsupported("medical care");
+                    if (!Enum.TryParse<MedicalCareCategory>(me, true, out var care) || !Enum.IsDefined(care))
+                        throw new CommandError("invalid medical care category");
+                    changes.Add(() => settings.medCare = care);
+                }
+                if (a.Str("area") is string ar)
+                {
+                    var settings = p.playerSettings ?? throw Unsupported("allowed areas");
+                    var map = p.MapHeld ?? throw Unsupported("allowed areas off map");
+                    var area = ar.Length == 0 ? null : Find(map.areaManager.AllAreas.Where(x => x.AssignableAsAllowed()), ar, x => x.Label);
+                    changes.Add(() => settings.AreaRestrictionInPawnCurrentMap = area);
+                }
             }
-            return G.Pawns(a).Select(p => new { id = p.ThingID, apparel = p.outfits?.CurrentApparelPolicy?.label, food = p.foodRestriction?.CurrentFoodPolicy?.label, drugs = p.drugs?.CurrentPolicy?.label, medical = p.playerSettings?.medCare.ToString(), area = p.playerSettings?.AreaRestrictionInPawnCurrentMap?.Label }).ToList();
+            foreach (var change in changes) change();
+            return pawns.Select(p => new { id = p.ThingID, apparel = p.outfits?.CurrentApparelPolicy?.label, food = p.foodRestriction?.CurrentFoodPolicy?.label, drugs = p.drugs?.CurrentPolicy?.label, medical = p.playerSettings?.medCare.ToString(), area = p.playerSettings?.AreaRestrictionInPawnCurrentMap?.Label }).ToList();
         }
 
         [Command("area-edit", Access.Act, "paint an area {name: Home|<allowed area>, x,z,x2?,z2?, remove=false, create=false}")]
@@ -324,6 +358,8 @@ namespace AgentBridge
         [Command("colony", Access.Read, "colony progress: days, colonists, wealth, research, threats, game over")]
         private static object Colony(Args a)
         {
+            if (Current.ProgramState != ProgramState.Playing || Current.Game == null || Find.Maps == null)
+                throw new CommandError("colony requires a loaded game");
             var maps = Find.Maps.Where(m => m.IsPlayerHome).ToList();
             return new
             {

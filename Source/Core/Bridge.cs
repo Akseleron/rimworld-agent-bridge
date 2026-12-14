@@ -17,12 +17,14 @@ namespace AgentBridge
         private readonly Func<object?> poll, onTimeout;
         public readonly float Deadline;
         public readonly double Seconds;
+        public Func<string?>? ObserveAfterReply;
         public Pending(Func<object?> poll, double seconds, Func<object?> onTimeout)
         {
             this.poll = poll; this.onTimeout = onTimeout; Seconds = seconds; Deadline = Time.realtimeSinceStartup + (float)seconds;
         }
         public object? Poll() => poll();
         public object? OnTimeout() => onTimeout();
+        internal void Cancel() { try { onTimeout(); } catch { } }
     }
 
     public sealed class ClientInfo
@@ -47,12 +49,13 @@ namespace AgentBridge
     [StaticConstructorOnStartup]
     public static class Bridge
     {
-        public const string Version = "1.1.7";
+        public const string Version = "1.1.12";
         public const string Protocol = "rwb-1";
         private static readonly Queue<Request> queue = new Queue<Request>();
         private static readonly List<Request> waiting = new List<Request>();
         private static Server? server;
         private static string token = "";
+        private static (string path, string json)? descriptor;
         private static int lastPumpFrame = -1;
         // Bumped on every stop: requests from a stopped server are answered with an error, never run.
         private static volatile int generation;
@@ -117,18 +120,28 @@ namespace AgentBridge
             string? fixedToken = Environment.GetEnvironmentVariable("RWB_TOKEN");
             if (fixedToken != null && fixedToken.Length >= 16) token = fixedToken;
             int wanted = int.TryParse(Environment.GetEnvironmentVariable("RWB_PORT"), out var p) ? p : Settings.port;
+            if (wanted < 1 || wanted > 65535) { Log.Error("[AgentBridge] Port must be between 1 and 65535"); return; }
             StartedFor = wanted;
-            server = Server.Start(wanted, Handle);
-            if (server == null) { Log.Error("[AgentBridge] No free port in " + wanted + ".." + (wanted + 9)); return; }
-            WriteDescriptor();
+            int session = generation;
+            string secret = token;
+            server = Server.Start(wanted, (method, path, headers, body) => Handle(method, path, headers, body, session, secret));
+            if (server == null) { Log.Error("[AgentBridge] No free port in " + wanted + ".." + Math.Min(wanted + 9, 65535)); return; }
+            try { WriteDescriptor(); }
+            catch (Exception e) { Stop(); Log.Error("[AgentBridge] Cannot write descriptor: " + e.Message); }
         }
 
         public static void Stop()
         {
-            generation++;
+            Profiler.Stop("server-stopped");
+            lock (queue) generation++;
             server?.Stop(); server = null;
-            // A second game instance may own the descriptor now: delete only our own.
-            try { if (File.Exists(DescriptorPath) && File.ReadAllText(DescriptorPath).Contains("\"pid\":" + Process.GetCurrentProcess().Id + ",")) File.Delete(DescriptorPath); } catch { }
+            if (descriptor is { } own)
+            {
+                descriptor = null;
+                try { if (File.ReadAllText(own.path) == own.json) File.Delete(own.path); }
+                catch (IOException) { }
+                catch (UnauthorizedAccessException) { }
+            }
         }
 
         /// <summary>New token, all agents disconnected. A disabled server stays off.</summary>
@@ -136,10 +149,10 @@ namespace AgentBridge
 
         private static void WriteDescriptor()
         {
-            string path = DescriptorPath, temp = path + ".tmp";
+            string path = Path.GetFullPath(DescriptorPath);
             string dir = Path.GetDirectoryName(path)!;
             // The descriptor holds the token: owner-only from creation, never readable by other local users for a moment.
-            if (IsWindows) Directory.CreateDirectory(dir);
+            if (OperatingSystem.IsWindows()) Directory.CreateDirectory(dir);
             else
             {
                 var owner = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute;
@@ -156,12 +169,8 @@ namespace AgentBridge
                 managed = Path.GetDirectoryName(typeof(Game).Assembly.Location),
                 runtime = RuntimeName, os = Environment.OSVersion.Platform.ToString(), assemblies,
             });
-            File.Delete(temp);
-            var options = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write };
-            if (!IsWindows) options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
-            using (var w = new StreamWriter(new FileStream(temp, options))) w.Write(json);
-            if (File.Exists(path)) File.Delete(path);
-            File.Move(temp, path);
+            DescriptorFile.Write(path, json);
+            descriptor = (path, json);
         }
 
         public static string RuntimeName => Type.GetType("Mono.Runtime") != null ? "mono" : "coreclr";
@@ -169,11 +178,11 @@ namespace AgentBridge
         internal static string ErrorJson(string message) => Json.Write(new Dictionary<string, object?> { ["ok"] = false, ["error"] = message });
 
         // ---------- socket thread ----------
-        private static (int, string) Handle(string method, string path, Dictionary<string, string> headers, string body)
+        private static (int, string) Handle(string method, string path, Dictionary<string, string> headers, string body, int session, string secret)
         {
             if (path.StartsWith("/health")) return (200, Json.Write(new { ok = true, protocol = Protocol, version = Version }));
             string presented = headers.TryGetValue("X-Token", out var t) ? t : headers.TryGetValue("Authorization", out var auth) && auth.StartsWith("Bearer ") ? auth.Substring(7) : "";
-            if (!FixedTimeEquals(presented, token)) return (401, ErrorJson("bad token (read it from the descriptor: " + DescriptorPath + ")"));
+            if (!FixedTimeEquals(presented, secret)) return (401, ErrorJson("bad token (read it from the descriptor: " + DescriptorPath + ")"));
             if (method != "POST") return (405, ErrorJson("POST a JSON object {\"cmd\":...}"));
             object? parsed;
             try { parsed = Json.Parse(body.Length == 0 ? "{}" : body); }
@@ -183,15 +192,19 @@ namespace AgentBridge
             // Shown in the settings window and the overlay: printable characters only, short.
             agent = new string(agent.Where(ch => !char.IsControl(ch) && ch != '<' && ch != '>').Take(48).ToArray());
             if (agent.Length == 0) agent = "unknown";
-            var request = new Request(new Args(raw), agent, generation);
+            var request = new Request(new Args(raw), agent, session);
             double timeout;
             try { timeout = request.Args.Timeout; } catch (Exception e) { return (400, ErrorJson(e.Message)); }
-            lock (queue) queue.Enqueue(request);
+            lock (queue)
+            {
+                if (session != generation) return (503, ErrorJson("Agent Bridge server was stopped"));
+                queue.Enqueue(request);
+            }
             // Waiting commands may set a longer deadline than the requested timeout (newgame waits at least 600 s).
             var waited = Stopwatch.StartNew();
             while (!request.Done.WaitOne(TimeSpan.FromSeconds(1)))
             {
-                if (waited.Elapsed.TotalSeconds < Math.Max(timeout, request.PendingSeconds) + 15) continue;
+                if (waited.Elapsed.TotalSeconds < Math.Max(timeout, Volatile.Read(ref request.PendingSeconds)) + 15) continue;
                 request.Cancelled = true;  // the event stays alive: the main thread may still finish it
                 return (504, ErrorJson("main thread did not answer (game loading, frozen or minimized?)"));
             }
@@ -208,30 +221,45 @@ namespace AgentBridge
         }
 
         // ---------- main thread ----------
-        private static readonly HashSet<string> LoadSafe = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "state", "help", "feed", "wait", "perf", "mods", "patches", "windows", "capabilities" };
+        private static readonly HashSet<string> LoadSafe = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "state", "help", "feed", "wait", "perf", "mods", "patches", "windows", "capabilities", "operations", "errors", "profile" };
 
         internal static void Pump()
         {
             if (Time.frameCount == lastPumpFrame) return;
             lastPumpFrame = Time.frameCount;
             Feed.PollFallback();
+            Profiler.Pump();
+            Operations.Pump();
+            TpsRecorder.Pump();
             if (!Settings.consentAsked && Time.frameCount % 120 == 0) Telemetry.MaybeAskConsent();
             for (int i = waiting.Count - 1; i >= 0; i--)
             {
                 var w = waiting[i];
-                // A client that gave up still gets the command's timeout cleanup (tick clears its stop target and pauses).
-                if (w.Cancelled) { waiting.RemoveAt(i); try { w.Pending!.OnTimeout(); } catch { } continue; }
+                string? reason = w.Cancelled ? "client disconnected" :
+                    w.Generation != generation ? "Agent Bridge server was stopped" :
+                    CheckFairPlay(w.Args) ?? Denied(Registry.Commands[w.Args.Cmd].Access);
+                var pending = w.Pending!;
                 object? result;
-                try { result = w.Pending!.Poll(); }
-                catch (Exception error) { result = new CommandError(error.Message); }
-                if (result == null && Time.realtimeSinceStartup > w.Pending!.Deadline)
+                if (reason != null)
                 {
-                    try { result = w.Pending.OnTimeout(); }
-                    catch (Exception error) { result = new CommandError(error.Message); }
+                    Operations.Finish(w.Operation, "cancelled", reason);
+                    pending.Cancel();
+                    result = new CommandError(reason);
+                }
+                else
+                {
+                    try { result = pending.Poll(); }
+                    catch (Exception error) { pending.Cancel(); result = new CommandError(error.Message); }
+                    if (result == null && Time.realtimeSinceStartup > pending.Deadline)
+                    {
+                        Operations.Finish(w.Operation, "timed-out", "confirmation deadline exceeded; game action may still complete");
+                        try { result = pending.OnTimeout() ?? new CommandError("command timed out"); }
+                        catch (Exception error) { result = new CommandError(error.Message); }
+                    }
                 }
                 if (result != null) { waiting.RemoveAt(i); Finish(w, result); }
             }
-            if (queue.Count == 0) return;
+            lock (queue) if (queue.Count == 0) return;
             bool loading = LongEventHandler.AnyEventNowOrWaiting;
             var clock = Stopwatch.StartNew();
             var deferred = new List<Request>();
@@ -244,17 +272,24 @@ namespace AgentBridge
                 if (request.Generation != generation) { Finish(request, new CommandError("Agent Bridge server was stopped")); continue; }
                 if (loading && !LoadSafe.Contains(request.Args.Cmd)) { deferred.Add(request); continue; }
                 object? result = Execute(request.Args);
-                if (result is Pending pending) { request.Pending = pending; request.PendingSeconds = pending.Seconds; waiting.Add(request); }
+                if (result is Pending pending) { request.Pending = pending; Volatile.Write(ref request.PendingSeconds, pending.Seconds); request.Operation = Operations.Start(request.Args.Cmd); waiting.Add(request); }
                 else Finish(request, result);
             }
             if (deferred.Count > 0) lock (queue) foreach (var d in deferred) queue.Enqueue(d);
+        }
+
+        private static string? CheckFairPlay(Args a)
+        {
+            if (!a.Raw.TryGetValue("requireFairPlay", out var value)) return null;
+            if (value is not bool required) return "'requireFairPlay' must be a boolean";
+            return required && !Settings.fairPlay ? "fair-play mode is required for this request" : null;
         }
 
         /// <summary>Runs one command with access checks. Also used by batch.</summary>
         internal static object? Execute(Args a)
         {
             if (!Registry.Commands.TryGetValue(a.Cmd, out var cmd)) return new CommandError("unknown cmd '" + a.Cmd + "'; try help");
-            if (Denied(cmd.Access) is string why) return new CommandError(why);
+            if ((CheckFairPlay(a) ?? Denied(cmd.Access)) is string why) return new CommandError(why);
             try { return cmd.Run(a); }
             catch (CommandError e) { return e; }
             catch (Exception e)
@@ -289,12 +324,20 @@ namespace AgentBridge
         private static void Finish(Request request, object? result)
         {
             string? error = (result as CommandError)?.Message;
+            if (request.Operation is Operations.Entry operation && operation.state == "running")
+            {
+                string? blocked = null;
+                if (request.Pending?.ObserveAfterReply != null && result != null && Plain.IsAnonymous(result.GetType()))
+                    blocked = result.GetType().GetProperty("blocked")?.GetValue(result) as string;
+                Operations.Finish(operation, error != null ? "error" : blocked != null ? "waiting-confirmation" : "completed", blocked);
+                if (blocked != null && request.Pending?.ObserveAfterReply != null) Operations.Watch(operation, request.Pending.ObserveAfterReply);
+            }
             try
             {
-                request.Result = error != null ? ErrorJson(error)
-                    : "{\"ok\":true,\"result\":" + Json.Write(result, request.Args.Fields) + "}";
+                request.Result = error != null ? "{\"ok\":false,\"error\":" + Json.Write(error) + (request.Operation == null ? "" : ",\"operation\":" + request.Operation.id) + "}"
+                    : "{\"ok\":true,\"result\":" + Json.Write(result, request.Args.Fields) + (request.Operation == null ? "" : ",\"operation\":" + request.Operation.id) + "}";
             }
-            catch (Exception e) { error = "serialize: " + e.Message; request.Result = ErrorJson(error); }
+            catch (Exception e) { error = "serialize: " + e.Message; Operations.Finish(request.Operation, "error", "response serialization failed"); request.Result = ErrorJson(error); }
             double ms = (DateTime.UtcNow - request.Created).TotalMilliseconds;
             Record(request.Agent, request.Args.Cmd, ms, error);
             request.Done.Set();
@@ -321,6 +364,7 @@ namespace AgentBridge
             public readonly int Generation;
             public volatile bool Cancelled;
             public Pending? Pending;
+            public Operations.Entry? Operation;
             public double PendingSeconds;  // written on the main thread, read by the waiting socket thread
             public Request(Args args, string agent, int generation) { Args = args; Agent = agent; Generation = generation; }
         }
@@ -331,6 +375,7 @@ namespace AgentBridge
     {
         internal static int Frames;
         public void Update() { Frames++; try { Bridge.Pump(); } catch (Exception e) { Log.ErrorOnce("[AgentBridge] pump: " + e, 0x5eb71d); } }
-        public void OnGUI() { if (!Bridge.HarmonyActive) Overlay.Draw(); }
+        public void OnApplicationQuit() { TpsRecorder.Shutdown(); }
+        public void OnGUI() { if (!Bridge.HarmonyActive) StatusOverlay.Draw(); }
     }
 }

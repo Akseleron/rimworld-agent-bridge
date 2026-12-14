@@ -163,14 +163,27 @@ namespace AgentBridge
         /// <summary>One-time consent prompt in the main menu; checkboxes default on as requested, the player decides.</summary>
         private static bool consentShown;
 
+        internal sealed class ConsentDialog : Dialog_MessageBox
+        {
+            internal ConsentDialog(Settings settings) : base("AB_ConsentText".Translate(),
+                "AB_ConsentAccept".Translate(), () => Answer(settings, true),
+                "AB_ConsentDecline".Translate(), () => Answer(settings, false), "AB_ConsentTitle".Translate()) { }
+
+            private static void Answer(Settings settings, bool accepted)
+            {
+                settings.consentAsked = true;
+                settings.telemetry = settings.crashReports = accepted;
+                settings.Write();
+            }
+        }
+
         internal static void MaybeAskConsent()
         {
             var s = Bridge.Settings;
             if (s.consentAsked || consentShown || Current.ProgramState != ProgramState.Entry || LongEventHandler.AnyEventNowOrWaiting || Find.WindowStack == null) return;
-            // Answered only by a button: closing the dialog or quitting asks again next session.
+            if (Find.WindowStack.Windows.Any(w => w is Page || w is Dialog_MessageBox)) return;
+            Find.WindowStack.Add(new ConsentDialog(s));
             consentShown = true;
-            Find.WindowStack.Add(new Dialog_MessageBox("AB_ConsentText".Translate(), "AB_ConsentAccept".Translate(), () => { s.consentAsked = true; s.telemetry = s.crashReports = true; s.Write(); },
-                "AB_ConsentDecline".Translate(), () => { s.consentAsked = true; s.telemetry = s.crashReports = false; s.Write(); }, "AB_ConsentTitle".Translate()));
         }
     }
 

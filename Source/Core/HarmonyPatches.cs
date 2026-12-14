@@ -37,7 +37,7 @@ namespace AgentBridge
             Patch(typeof(Messages), nameof(Messages.Message), new[] { typeof(Message), typeof(bool) }, postfix: nameof(Hooks.Message));
             Patch(typeof(LetterStack), nameof(LetterStack.ReceiveLetter), new[] { typeof(Letter), typeof(string), typeof(int), typeof(bool) }, postfix: nameof(Hooks.Letter));
             Patch(typeof(IncidentWorker), nameof(IncidentWorker.TryExecute), null, postfix: nameof(Hooks.Incident));
-            Patch(typeof(Pawn), nameof(Pawn.Kill), null, postfix: nameof(Hooks.Death));
+            Patch(typeof(Pawn), nameof(Pawn.Kill), null, prefix: nameof(Hooks.BeforeDeath), postfix: nameof(Hooks.Death));
             Patch(typeof(TickManager), nameof(TickManager.DoSingleTick), null, postfix: nameof(Hooks.TickStop));
         }
 
@@ -69,24 +69,39 @@ namespace AgentBridge
         internal static int TickTarget = -1;
 
         internal static void Pump() { try { Bridge.Pump(); } catch (Exception e) { Log.ErrorOnce("[AgentBridge] pump: " + e, 0x5eb71d); } }
-        internal static void Overlay() { try { AgentBridge.Overlay.Draw(); } catch { } }
+        internal static void Overlay() { try { StatusOverlay.Draw(); } catch (Exception error) { Log.ErrorOnce("[AgentBridge] status UI: " + error, 0x5eb71e); } }
 
         internal static bool MouseCell(ref IntVec3 __result) { if (!(MouseOverride is IntVec3 c)) return true; __result = c; return false; }
         internal static bool MouseMapPosition(ref Vector3 __result) { if (!(MouseOverride is IntVec3 c)) return true; __result = c.ToVector3Shifted(); return false; }
 
         // These run inside the game's own code (every death, letter, log line): a throw here would break it, so each is
         // contained. The log hook swallows silently, a logged failure would re-enter it.
-        internal static void LogMessage(LogMessage msg) { try { Feed.Add("log", msg.type.ToString(), msg.text); } catch { } }
+        internal static void LogMessage(LogMessage msg) { try { Feed.Add("log", msg.type.ToString(), msg.text, stack: msg.type == LogMessageType.Error || msg.type == LogMessageType.Warning ? msg.StackTrace : null); } catch { } }
         internal static void Message(Message msg) { try { Feed.Add("message", msg.def?.defName ?? "", msg.text); } catch { } }
         internal static void Letter(Letter let) { try { Feed.Add("letter", let.def?.defName ?? "", let.Label.ToString() + ((let as ChoiceLetter)?.Text is TaggedString t ? ": " + t : "")); } catch { } }
         internal static void Incident(IncidentWorker __instance, IncidentParms parms, bool __result) { try { Feed.Add("incident", __result ? "fired" : "failed", __instance.def.defName + " points=" + parms.points); } catch { } }
-        internal static void Death(Pawn __instance, DamageInfo? dinfo)
+        // Kill снимает пешку с карты и может сбросить невидимость до вызова postfix.
+        internal static void BeforeDeath(Pawn __instance, DamageInfo? dinfo, out (bool alive, bool visible, bool sourceVisible) __state)
+        {
+            __state = default;
+            try
+            {
+                __state.alive = !__instance.Dead;
+                __state.visible = G.VisibleOnMap(__instance);
+                __state.sourceVisible = dinfo?.Instigator is Thing source && G.VisibleOnMap(source);
+            }
+            catch { }
+        }
+
+        internal static void Death(Pawn __instance, DamageInfo? dinfo, (bool alive, bool visible, bool sourceVisible) __state)
         {
             try
             {
-                // Visible as a player sees it: on a map, not under fog, not psychically invisible.
-                bool hidden = __instance.MapHeld == null || __instance.PositionHeld.Fogged(__instance.MapHeld) || __instance.IsHiddenFromPlayer();
-                Feed.Add("death", __instance.Faction?.def.defName ?? "", __instance.ThingID + " " + __instance.LabelShort + (dinfo is DamageInfo d ? " by " + d.Def?.defName + (d.Instigator != null ? " from " + d.Instigator.ThingID : "") : ""), hidden);
+                if (!__state.alive || !__instance.Dead) return;
+                var text = __instance.ThingID + " " + __instance.LabelShort;
+                if (dinfo is DamageInfo d)
+                    text += " by " + d.Def?.defName + (__state.sourceVisible ? " from " + d.Instigator?.ThingID : "");
+                Feed.Add("death", __instance.Faction is { Hidden: false } faction ? faction.def.defName : "", text, !__state.visible);
             }
             catch { }
         }

@@ -8,7 +8,7 @@
   <AB_Off>выкл.</AB_Off>
   <AB_Section_Server>Сервер</AB_Section_Server>
   <AB_Enable>Включить сервер для агентов</AB_Enable>
-  <AB_Enable_Tip>Позволяет локальным ИИ-агентам (Claude Code, Codex, скрипты) управлять игрой через 127.0.0.1. Из сети сервер недоступен.</AB_Enable_Tip>
+  <AB_Enable_Tip>Позволяет локальным ИИ-агентам (MCP, скрипты) управлять игрой через 127.0.0.1. Из сети сервер недоступен.</AB_Enable_Tip>
   <AB_Port>Порт</AB_Port>
   <AB_ReadOnly>Режим только чтения (агенты могут лишь наблюдать)</AB_ReadOnly>
   <AB_AllowDev>Разрешить dev-команды (спавн, урон, события)</AB_AllowDev>
@@ -42,4 +42,47 @@
   <AB_FairPlay_Tip>Агенту доступно ровно то же, что игроку: без dev-команд, кода и рефлексии, без подглядывания сквозь туман войны и за скрытыми событиями, скорость до 3. Для честного прохождения игры ИИ.</AB_FairPlay_Tip>
   <AB_FolderOpened>Открываю папку. Путь скопирован в буфер обмена:</AB_FolderOpened>
   <AB_ReportOpened>Открываю новый issue на GitHub в браузере. Полный отчёт в буфере обмена — вставьте его в issue.</AB_ReportOpened>
+
+  <!-- Activity indicator -->
+  <AB_IndicatorRecording>Сбор диагностики\nЗаписываются TPS, время тика и ошибки.</AB_IndicatorRecording>
+  <AB_IndicatorActivity>Активность Agent Bridge</AB_IndicatorActivity>
+  <AB_IndicatorProfile>Идёт подробный замер; он может временно влиять на TPS.</AB_IndicatorProfile>
+  <AB_IndicatorPaused>Игра на паузе: журнал записывается, замеры TPS ожидают.</AB_IndicatorPaused>
+  <AB_IndicatorFailed>Последний запрос к мосту завершился ошибкой.</AB_IndicatorFailed>
+
+  <!-- Интерфейс состояния и локальные метрики -->
+  <AB_StatusSection>Состояние агента и локальный TPS</AB_StatusSection>
+  <AB_StatusLegacy>Использовать старый текстовый индикатор</AB_StatusLegacy>
+  <AB_StatusPosition>Расположение: {0}</AB_StatusPosition>
+  <AB_PositionTopRight>Справа сверху</AB_PositionTopRight>
+  <AB_PositionTopLeft>Слева сверху</AB_PositionTopLeft>
+  <AB_PositionBottomRight>Справа снизу</AB_PositionBottomRight>
+  <AB_PositionBottomLeft>Слева снизу</AB_PositionBottomLeft>
+  <AB_PositionCustom>Своя позиция (сохранена)</AB_PositionCustom>
+  <AB_StatusMove>Переместить блок</AB_StatusMove>
+  <AB_StatusMoveTip>Перетащите блок; отпустите для сохранения. Escape отменяет перемещение.</AB_StatusMoveTip>
+  <AB_StatusClick>Нажмите для подробностей и управления.</AB_StatusClick>
+  <AB_StatusAcknowledge>Скрыть ошибки</AB_StatusAcknowledge>
+  <AB_StatusStopProfile>Остановить подробный профиль</AB_StatusStopProfile>
+  <AB_StatusProfile>Подробный профиль: {0}% заданного интервала, {1} с</AB_StatusProfile>
+  <AB_StatusRequestError>Ошибка запроса ({0}): {1}</AB_StatusRequestError>
+  <AB_TaskLine>№{0} {1}: {2} ({3} с)</AB_TaskLine>
+  <AB_TaskCount>Активных операций: {0}</AB_TaskCount>
+  <AB_TaskRunning>выполняется</AB_TaskRunning>
+  <AB_TaskConfirmation>ожидает подтверждения</AB_TaskConfirmation>
+  <AB_TaskCompleted>завершено</AB_TaskCompleted>
+  <AB_TaskTimeout>время ожидания истекло</AB_TaskTimeout>
+  <AB_TaskCancelled>отменено</AB_TaskCancelled>
+  <AB_TaskError>ошибка</AB_TaskError>
+  <AB_TpsEnable>Собирать локальную статистику TPS</AB_TpsEnable>
+  <AB_TpsTip>По умолчанию выключено. Замер раз в 5 секунд; четыре файла до 8 МиБ, очередь до 32 записей. Без автоматического профилирования и отправки данных. Внешний сборщик не дублируется и не останавливается.</AB_TpsTip>
+  <AB_TpsRecording>TPS: локальный сбор</AB_TpsRecording>
+  <AB_TpsPaused>TPS: игра на паузе; локальная запись продолжается</AB_TpsPaused>
+  <AB_TpsExternal>TPS: работает внешний сборщик; встроенный ожидает</AB_TpsExternal>
+  <AB_TpsWaiting>TPS: включён; ожидается загруженная игра</AB_TpsWaiting>
+  <AB_TpsStopping>TPS: завершение записи очереди</AB_TpsStopping>
+  <AB_TpsError>TPS: ошибка записи; проверьте статус и переключите сбор для повтора</AB_TpsError>
+  <AB_TpsOff>TPS: сбор выключен</AB_TpsOff>
+  <AB_TpsValue>Наблюдаемая скорость: {0} тиков/с (реальное время)</AB_TpsValue>
+  <AB_TpsLocal>Только локальная запись. Интервалы с профилем помечаются.</AB_TpsLocal>
 </LanguageData>

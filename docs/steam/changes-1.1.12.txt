@@ -1,0 +1,25 @@
+RimWorld 1.7 · Agent Bridge
+
+This update adds English and Russian setup guides, refreshes the packaged tools and links the GitHub release. The game code is unchanged from the first 1.1.12 upload. The rebuilt DLL now identifies the release commit.
+
+Fixes in 1.1.12
+• Turrets now receive turret orders, including when a target is supplied with a button press.
+• Commands already listed remain available if another mod fails while adding a button.
+• Group policies are checked for every pawn before any changes are made.
+• Construction and implants check for a blueprint and a valid body part first. Colony queries at the main menu return a clear message.
+• Quests with several rewards ask for your choice. Starting a colony no longer accepts unrelated dialogs.
+• Agent requests can require fair play. Live tests protect loaded colonies by default.
+
+Русский
+
+Добавлены инструкции по подключению на двух языках, обновлены инструменты и ссылки на выпуск GitHub. Игровой код с первой публикации 1.1.12 не менялся. В пересобранной DLL теперь указан коммит релиза.
+
+Исправления в 1.1.12
+• Турели получают штатный приказ, в том числе при указании цели вместе с нажатием кнопки.
+• Если другой мод ломает создание кнопки, уже полученные команды остаются доступны.
+• Перед сменой политик проверяется вся группа пешек.
+• Строительство требует чертежа, а установка импланта — подходящей части тела. Запрос о колонии в главном меню возвращает понятное сообщение.
+• В заданиях с несколькими наградами нужен явный выбор. Создание колонии больше не подтверждает посторонние диалоги.
+• Команда может требовать честного режима. Тесты по умолчанию защищают загруженную колонию.
+
+https://github.com/Akseleron/rimworld-agent-bridge/releases/tag/v1.1.12

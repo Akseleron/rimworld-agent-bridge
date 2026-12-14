@@ -6,3 +6,8 @@ __pycache__/
 .vs/
 .idea/
 *.user
+/.claude/
+/CLAUDE.local.md
+/telemetry/.wrangler/
+/rwb_play.jsonl
+/Tools/tests/agent_loop.jsonl

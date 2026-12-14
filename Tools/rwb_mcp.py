@@ -1,8 +1,5 @@
 #!/usr/bin/env python3
-"""MCP stdio server for RimWorld via Agent Bridge (no dependencies). Register:
-  claude mcp add rimworld -- python3 /path/to/tools/rwb_mcp.py
-  codex mcp add rimworld -- python3 /path/to/tools/rwb_mcp.py
-"""
+"""Local MCP stdio server. Start with python3 and the full path to rwb_mcp.py."""
 import json, os, sys, traceback
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import rwb
@@ -13,7 +10,7 @@ sys.stdout.reconfigure(encoding='utf-8', newline='\n')
 
 LIVE_HELP = ("Live control of the running RimWorld (Agent Bridge mod). Pass cmd plus its args. Call cmd='help' for the full list. "
              "Observe: snapshot capabilities state map pawns pawn things cell area alerts letters feed windows gizmos menu inspect resources factions quests world "
-             "debug-list saves defs def mods perf patches research. Act: pause speed tick select camera draft move attack job-end gizmo target "
+             "debug-list saves defs def mods perf patches research errors operations profile. Act: pause speed tick select camera draft move attack job-end gizmo target "
              "menu-choose dialog window letter designate build zone bills work schedule research-set spawn destroy teleport kill damage heal hediff "
              "need skill forbid equip drop quit incident weather condition godmode goodwill research-finish build-instant quest-accept debug save load quicktest main-menu screenshot. "
              "Play (fair, like a human): trade trade-set trade-accept caravans caravan-form caravan-move world-objects world-tile world-menu world-menu-choose world-target policies assign area-edit storage prisoner colony newgame newgame-open page page-set page-next fair-play. Flow: wait batch. Power: obj (reflect live objects), exec. Other mods may add commands (see capabilities.extensions). "
@@ -92,7 +89,7 @@ for line in sys.stdin:
             if not isinstance(info, dict): raise InvalidParams('clientInfo must be an object')
             CLIENT = ('mcp:' + str(info.get('name', 'client')))[:48]
             reply(id_, {'protocolVersion': p.get('protocolVersion', '2025-06-18'), 'capabilities': {'tools': {}, 'prompts': {}},
-                        'serverInfo': {'name': 'rimworld-agent-bridge', 'version': '1.1.7'}})
+                        'serverInfo': {'name': 'rimworld-agent-bridge', 'version': '1.1.12'}})
         elif method == 'tools/list': reply(id_, {'tools': TOOLS})
         elif method == 'prompts/list':
             reply(id_, {'prompts': [{'name': 'play_rimworld', 'description': 'Play the running colony fairly (no cheats) as the player',

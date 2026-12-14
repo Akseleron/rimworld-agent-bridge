@@ -13,7 +13,7 @@ def img(p, x, y, w, h, extra=''):
 
 
 def t(x, y, s, size=15, color='#c6d4df', weight=400): return f'<text x="{x}" y="{y}" font-family="{F}" font-size="{size}" font-weight="{weight}" fill="{color}">{escape(s)}</text>'
-desc = ["Agent Bridge lets AI agents and scripts — Claude Code, Codex, Cursor, any MCP client,",
+desc = ["Agent Bridge lets AI agents and scripts — local AI assistants, any MCP client,",
         "Python or plain HTTP — control RimWorld with simple JSON commands instead of",
         "screenshots and mouse coordinates.", "",
         "What it can do", "• See the colony: one-call snapshot, pawns, items, alerts, a compact text map",

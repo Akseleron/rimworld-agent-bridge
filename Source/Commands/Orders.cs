@@ -2,10 +2,12 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using RimWorld;
 using UnityEngine;
 using Verse;
 using Verse.AI;
+using Verse.AI.Group;
 
 namespace AgentBridge
 {
@@ -61,7 +63,15 @@ namespace AgentBridge
             return G.ControlledPawns(a).Select(p =>
             {
                 if (p.drafter == null) return (object)new { id = p.ThingID, error = "cannot be drafted" };
-                if (on && Bridge.Settings.fairPlay && p.IsColonyMech && MechanitorUtility.CanDraftMech(p) is AcceptanceReport r && !r.Accepted) return (object)new { id = p.ThingID, error = r.Reason ?? "mech cannot be drafted" };
+                if (Bridge.Settings.fairPlay && p.Drafted != on)
+                {
+                    if (!p.Spawned || !p.drafter.ShowDraftGizmo || p.Downed || p.Deathresting)
+                        return (object)new { id = p.ThingID, error = "draft toggle unavailable" };
+                    if (p.GetLord()?.AllowsDrafting(p) is AcceptanceReport duty && !duty.Accepted)
+                        return (object)new { id = p.ThingID, error = duty.Reason ?? "cannot draft during current duty" };
+                    if (p.IsColonyMech && MechanitorUtility.CanDraftMech(p) is AcceptanceReport r && !r.Accepted)
+                        return (object)new { id = p.ThingID, error = r.Reason ?? "mech cannot be drafted" };
+                }
                 p.drafter.Drafted = on;
                 return new { id = p.ThingID, drafted = p.Drafted };
             }).ToList();
@@ -71,10 +81,19 @@ namespace AgentBridge
         private static object Move(Args a)
         {
             var c = G.Cell(a);
+            if (Bridge.Settings.fairPlay) c = CellFinder.StandableCellNear(c, G.Map, 2.9f);
             return G.ControlledPawns(a).Select(p =>
             {
                 if (p.Downed || p.Dead) return (object)new { id = p.ThingID, error = p.Dead ? "dead" : "downed" };
-                if (G.CannotOrder(p, c) is string why) return (object)new { id = p.ThingID, error = why };
+                if (Bridge.Settings.fairPlay)
+                {
+                    if (!p.Drafted) return (object)new { id = p.ThingID, error = "draft first" };
+                    var gate = FloatMenuMakerMap.ShouldGenerateFloatMenuForPawn(p);
+                    if (!gate.Accepted) return (object)new { id = p.ThingID, error = gate.Reason ?? "pawn cannot take orders on this map" };
+                    if (!c.IsValid) return (object)new { id = p.ThingID, error = "unreachable" };
+                    var canGo = FloatMenuOptionProvider_DraftedMove.PawnCanGoto(p, c);
+                    if (!canGo.Accepted) return (object)new { id = p.ThingID, error = canGo.Reason ?? "unreachable" };
+                }
                 var dest = RCellFinder.BestOrderedGotoDestNear(c, p);
                 if (!dest.IsValid) return (object)new { id = p.ThingID, error = "unreachable" };
                 var job = JobMaker.MakeJob(JobDefOf.Goto, dest); job.playerForced = true;
@@ -86,14 +105,26 @@ namespace AgentBridge
         private static object Attack(Args a)
         {
             var target = G.Target(a); bool melee = a.Bool("melee", false);
-            if (target.HasThing && !G.Seen(target.Thing)) throw new CommandError("no such target");
+            if (Bridge.Settings.fairPlay && target.HasThing && !target.Thing.Spawned) throw new CommandError("no such target");
             return G.ControlledPawns(a).Select(p =>
             {
                 if (p.Downed || p.Dead) return (object)new { id = p.ThingID, error = p.Dead ? "dead" : "downed" };
-                if (G.CannotOrder(p, target) is string why) return (object)new { id = p.ThingID, error = why };
                 bool ranged = !melee && p.equipment?.Primary?.def.IsRangedWeapon == true;
+                if (Bridge.Settings.fairPlay)
+                {
+                    var gate = FloatMenuMakerMap.ShouldGenerateFloatMenuForPawn(p);
+                    if (!gate.Accepted) return (object)new { id = p.ThingID, error = gate.Reason ?? "pawn cannot take orders on this map" };
+                    if (G.CannotOrder(p, target) is string why) return (object)new { id = p.ThingID, error = why };
+                    ranged = !melee && p.equipment?.Primary != null && FloatMenuUtility.UseRangedAttack(p);
+                    if (!ranged && !target.HasThing) return (object)new { id = p.ThingID, error = "melee requires a target" };
+                    string reason;
+                    var action = ranged ? FloatMenuUtility.GetRangedAttackAction(p, target, out reason)
+                        : FloatMenuUtility.GetMeleeAttackAction(p, target, out reason);
+                    if (action == null) return (object)new { id = p.ThingID, error = reason.NullOrEmpty() ? "cannot attack" : reason };
+                }
                 var job = JobMaker.MakeJob(ranged ? JobDefOf.AttackStatic : JobDefOf.AttackMelee, target); job.playerForced = true;
-                return (object)new { id = p.ThingID, ok = p.jobs.TryTakeOrderedJob(job, JobTag.DraftedOrder), job = job.def.defName };
+                if (Bridge.Settings.fairPlay && !ranged && target.Thing is Pawn victim) job.killIncappedTarget = victim.Downed;
+                return (object)new { id = p.ThingID, ok = p.jobs.TryTakeOrderedJob(job, Bridge.Settings.fairPlay ? JobTag.Misc : JobTag.DraftedOrder), job = job.def.defName };
             }).ToList();
         }
 
@@ -101,18 +132,32 @@ namespace AgentBridge
         private static object JobEnd(Args a) { foreach (var p in G.ControlledPawns(a)) p.jobs.EndCurrentJob(JobCondition.InterruptForced); return "ok"; }
 
         [Command("forbid", Access.Act, "forbid or allow items {ids, on=true}")]
-        private static object Forbid(Args a) { bool on = a.Bool("on", true); foreach (var id in a.Strings("ids")) { var t = G.Thing(id); if (!G.Seen(t)) throw new CommandError("no thing '" + id + "'"); t.SetForbidden(on, false); } return on; }
+        private static object Forbid(Args a)
+        {
+            bool on = a.Bool("on", true);
+            var targets = a.Strings("ids").Select(G.Thing).ToList();
+            if (Bridge.Settings.fairPlay)
+                foreach (var thing in targets)
+                {
+                    var comp = thing.TryGetComp<CompForbiddable>();
+                    if (comp == null || (thing is Building && !comp.Props.allowNonPlayer && thing.Faction != Faction.OfPlayer) ||
+                        (thing.SpawnedParentOrMe is Building holder && holder != thing))
+                        throw new CommandError("fair-play mode: no forbid toggle for " + thing.ThingID);
+                }
+            foreach (var thing in targets) thing.SetForbidden(on, false);
+            return on;
+        }
 
-        [Command("equip", Access.Act, "walk to and equip a weapon / wear apparel {id, target}")]
+        [Command("equip", Access.Act, "order equipping a weapon or wearing apparel {id, target}; in fair play the game may ask for confirmation")]
         private static object Equip(Args a)
         {
             var p = G.ControlledPawn(a); var t = G.Thing(a.Need("target"));
             if (Bridge.Settings.fairPlay)
             {
-                // The checks behind the vanilla Equip/Wear menu options: biocoding, role restrictions, body parts, forbidden.
-                if (!G.Seen(t)) throw new CommandError("no thing '" + t.ThingID + "'");
-                if (!EquipmentUtility.CanEquip(t, p, out string reason)) throw new CommandError("fair-play mode: cannot equip: " + reason);
-                if (t.def.IsApparel && !ApparelUtility.HasPartsToWear(p, t.def)) throw new CommandError("fair-play mode: missing body parts to wear " + t.def.defName);
+                if (!t.Spawned || t.Map != G.Map) throw new CommandError("item is not on the current map");
+                var gate = FloatMenuMakerMap.ShouldGenerateFloatMenuForPawn(p);
+                if (!gate.Accepted) throw new CommandError(gate.Reason ?? "pawn cannot take orders on this map");
+                return G.AtCell(t.Position, () => ChooseEquipmentOption(p, t));
             }
             var job = JobMaker.MakeJob(t.def.IsApparel ? JobDefOf.Wear : JobDefOf.Equip, t); job.playerForced = true;
             bool ok = p.jobs.TryTakeOrderedJob(job, JobTag.Misc);
@@ -120,13 +165,58 @@ namespace AgentBridge
             return ok;
         }
 
-        [Command("drop", Access.Act, "drop the primary weapon or a worn apparel {id, target?}")]
+        private static bool ChooseEquipmentOption(Pawn p, Thing t)
+        {
+            var context = new FloatMenuContext(new List<Pawn> { p }, t.Position.ToVector3Shifted(), t.Map);
+            FloatMenuOptionProvider provider = t is Apparel ? new FloatMenuOptionProvider_Wear() : new FloatMenuOptionProvider_Equip();
+            // SelectedPawnValid у мутантов обращается к текущему провайдеру. Восстанавливаем контекст до вызова действия.
+            var previous = FloatMenuMakerMap.currentProvider;
+            var previousPawn = FloatMenuMakerMap.makingFor;
+            FloatMenuOption? option;
+            try
+            {
+                FloatMenuMakerMap.currentProvider = provider;
+                FloatMenuMakerMap.makingFor = p;
+                if (!context.ValidSelectedPawns.Any() || !provider.Applies(context) || !provider.TargetThingValid(t, context))
+                    throw new CommandError("fair-play mode: equip option unavailable");
+                option = provider.GetOptionsFor(t, context).FirstOrDefault();
+            }
+            finally
+            {
+                FloatMenuMakerMap.currentProvider = previous;
+                FloatMenuMakerMap.makingFor = previousPawn;
+            }
+            if (option == null || option.Disabled || EquipmentUtility.AlreadyBondedToWeapon(t, p))
+                throw new CommandError(option?.Label ?? "cannot equip " + t.ThingID);
+            option.Chosen(true, null);
+            return true;
+        }
+
+        [Command("drop", Access.Act, "order dropping the primary weapon or worn apparel {id, target?}; in fair play the game may ask for confirmation")]
         private static object? Drop(Args a)
         {
-            var p = G.ControlledPawn(a); string? target = a.Str("target");
+            var p = G.Pawn(a); string? target = a.Str("target");
+            if (Bridge.Settings.fairPlay)
+            {
+                // Вкладка снаряжения разрешает снимать вещи и у пленных за пределами домашней карты.
+                if (!p.Spawned || p.DeadOrDowned || p.InMentalState || p.CarriedBy != null ||
+                    (p.Faction != Faction.OfPlayer && !p.IsPrisonerOfColony) ||
+                    (!p.IsColonistPlayerControlled && p.Map.IsPlayerHome) ||
+                    (p.IsPrisonerOfColony && (!p.Map.mapPawns.AnyFreeColonistSpawned || PrisonBreakUtility.IsPrisonBreaking(p) || p.CurJob?.exitMapOnArrival == true)))
+                    throw new CommandError("fair-play mode: cannot control this pawn's gear");
+                Thing item = p.equipment?.Primary is ThingWithComps weapon && (target == null || target == weapon.ThingID)
+                    ? weapon : p.apparel?.WornApparel.FirstOrDefault(x => x.ThingID == target) ?? throw new CommandError("nothing to drop");
+                if (p.kindDef.destroyGearOnDrop || (item is Apparel worn && p.apparel.IsLocked(worn)) ||
+                    (p.IsQuestLodger() && !EquipmentUtility.QuestLodgerCanUnequip(item, p)))
+                    throw new CommandError("fair-play mode: cannot drop " + item.ThingID);
+                bool ordered = false;
+                void Order() => ordered = p.jobs.TryTakeOrderedJob(JobMaker.MakeJob(item is Apparel ? JobDefOf.RemoveApparel : JobDefOf.DropEquipment, item), JobTag.Misc);
+                if (ModsConfig.BiotechActive && MechanitorUtility.TryConfirmBandwidthLossFromDroppingThing(p, item, Order)) return item.ThingID;
+                Order();
+                return ordered ? item.ThingID : null;
+            }
             if (p.equipment?.Primary is ThingWithComps w && (target == null || target == w.ThingID)) { p.equipment.TryDropEquipment(w, out var d, p.Position); return d?.ThingID; }
             var ap = p.apparel?.WornApparel.FirstOrDefault(x => x.ThingID == target) ?? throw new CommandError("nothing to drop");
-            if (Bridge.Settings.fairPlay && p.apparel.IsLocked(ap)) throw new CommandError("fair-play mode: " + ap.ThingID + " is locked (quest or ritual)");
             p.apparel.TryDrop(ap, out var dropped);
             return dropped?.ThingID;
         }
@@ -153,61 +243,162 @@ namespace AgentBridge
         {
             var map = G.Map; var def = G.Def<ThingDef>(a.Str("def")); var c = G.Cell(a); var rot = new Rot4(a.Int("rot", 0));
             var stuff = a.Str("stuff") is string s ? G.Def<ThingDef>(s) : def.MadeFromStuff ? GenStuff.DefaultStuffFor(def) : null;
+            if (def.blueprintDef == null || !typeof(Blueprint_Build).IsAssignableFrom(def.blueprintDef.thingClass))
+                throw new CommandError(def.defName + " has no construction blueprint");
             // Research, ideology and other unlocks are enforced by the build menu (Designator_Build.Visible), not by placement.
             if (Bridge.Settings.fairPlay && !new Designator_Build(def).Visible) throw new CommandError("fair-play mode: " + def.defName + " is not available to build yet (research or other unlock missing)");
             var report = GenConstruct.CanPlaceBlueprintAt(def, c, rot, map, false, null, null, stuff);
             if (!report.Accepted) throw new CommandError("cannot place: " + report.Reason);
-            return GenConstruct.PlaceBlueprintForBuild(def, c, map, rot, Faction.OfPlayer, stuff).ThingID;
+            return GenConstruct.PlaceBlueprintForBuild(def, c, map, rot, Faction.OfPlayer, stuff)?.ThingID
+                ?? throw new CommandError("placement did not return a blueprint; inspect the cell before retrying");
         }
 
         [Command("zone", Access.Act, "create zone {type: stockpile|growing|dumping, x,z,x2,z2, plant?}")]
         private static object Zone(Args a)
         {
             var map = G.Map; var c1 = G.Cell(a); var c2 = a.Has("x2") ? G.Cell(a, "x2", "z2") : c1;
-            Verse.Zone zone = (a.Str("type") ?? "stockpile") switch
+            string type = a.Str("type") ?? "stockpile";
+            if (type != "growing" && type != "dumping" && type != "stockpile")
+                throw new CommandError("zone type must be stockpile, growing or dumping");
+            ThingDef? plant = null;
+            if (a.Str("plant") is string name)
             {
-                "growing" => new Zone_Growing(map.zoneManager),
-                "dumping" => new Zone_Stockpile(StorageSettingsPreset.DumpingStockpile, map.zoneManager),
-                _ => new Zone_Stockpile(StorageSettingsPreset.DefaultStockpile, map.zoneManager),
-            };
-            // Fair play: the zone tool's own rules (no fogged or edge cells, growing zones need fertile soil).
-            Designator? tool = !Bridge.Settings.fairPlay ? null : zone is Zone_Growing ? new Designator_ZoneAdd_Growing() : new Designator_ZoneAddStockpile_Resources();
-            var cells = CellRect.FromLimits(c1, c2).Cells.Where(x => map.zoneManager.ZoneAt(x) == null && x.Standable(map) && (tool == null || tool.CanDesignateCell(x).Accepted)).ToList();
-            map.zoneManager.RegisterZone(zone);
-            foreach (var cell in cells) zone.AddCell(cell);
-            if (zone.Cells.Count == 0) { zone.Delete(); throw new CommandError("no free standable cells in that rectangle"); }
-            if (zone is Zone_Growing g && a.Str("plant") is string plant)
-            {
-                var plantDef = G.Def<ThingDef>(plant);
-                // The plant picker offers only sowable plants whose research is done.
-                if (Bridge.Settings.fairPlay && (!PlantUtility.ValidPlantTypesForGrowers(new List<IPlantToGrowSettable> { g }).Contains(plantDef) || !PlantUtility.CanSowOnGrower(plantDef, g) || !plantDef.plant.sowResearchPrerequisites.NullOrEmpty() && !plantDef.plant.sowResearchPrerequisites.All(r => r.IsFinished)))
-                    throw new CommandError("fair-play mode: " + plantDef.defName + " cannot be sown here yet (research or soil)");
-                g.SetPlantDefToGrow(plantDef);
+                if (type != "growing") throw new CommandError("plant requires a growing zone");
+                plant = G.Def<ThingDef>(name);
+                if (plant.category != ThingCategory.Plant || plant.plant == null) throw new CommandError(name + " is not a plant");
+                if (Bridge.Settings.fairPlay && !Command_SetPlantToGrow.IsPlantAvailable(plant, map))
+                    throw new CommandError("fair-play mode: " + name + " is not available on this map yet");
             }
-            return new { zone = zone.label, cells = zone.Cells.Count };
+            Designator? tool = !Bridge.Settings.fairPlay ? null : type switch
+            {
+                "growing" => new Designator_ZoneAdd_Growing(),
+                "dumping" => new Designator_ZoneAddStockpile_Dumping(),
+                _ => new Designator_ZoneAddStockpile_Resources()
+            };
+            var cells = CellRect.FromLimits(c1, c2).Cells.Where(c => map.zoneManager.ZoneAt(c) == null
+                && (tool == null ? c.Standable(map) : tool.CanDesignateCell(c).Accepted)).ToList();
+            if (cells.Count == 0) throw new CommandError("no free zoneable cells in that rectangle");
+            var regions = ZoneRegions(cells);
+            if (plant != null && Bridge.Settings.fairPlay)
+            {
+                // Проверке загрязнения нужны клетки. AddCell уже меняет карту, поэтому проверяем на незарегистрированной зоне.
+                foreach (var region in regions)
+                {
+                    var preview = new Zone_Growing { zoneManager = map.zoneManager };
+                    preview.Cells.AddRange(region);
+                    if (!PlantUtility.CanSowOnGrower(plant, preview))
+                        throw new CommandError("fair-play mode: " + plant.defName + " cannot be sown in this zone");
+                }
+            }
+            var labels = new List<string>(regions.Count);
+            foreach (var region in regions)
+            {
+                Verse.Zone zone = type == "growing" ? new Zone_Growing(map.zoneManager)
+                    : new Zone_Stockpile(type == "dumping" ? StorageSettingsPreset.DumpingStockpile : StorageSettingsPreset.DefaultStockpile, map.zoneManager);
+                map.zoneManager.RegisterZone(zone);
+                foreach (var cell in region) zone.AddCell(cell);
+                if (zone is Zone_Growing growing && plant != null) growing.SetPlantDefToGrow(plant);
+                if (zone is Zone_Stockpile stockpile) stockpile.slotGroup.RemoveHaulDesignationOnStoredThings();
+                labels.Add(zone.label);
+            }
+            return new { zone = labels[0], cells = cells.Count, zones = labels.Count > 1 ? labels : null };
         }
 
-        [Command("bills", Access.Act, "workbench bills {id, op: list|add|remove|clear, recipe?, count?, index?}")]
+        private static List<List<IntVec3>> ZoneRegions(List<IntVec3> cells)
+        {
+            // Инструмент игры создаёт отдельную зону для каждого связного участка.
+            var remaining = new HashSet<IntVec3>(cells);
+            var regions = new List<List<IntVec3>>();
+            foreach (var start in cells)
+            {
+                if (!remaining.Remove(start)) continue;
+                var region = new List<IntVec3> { start };
+                for (int i = 0; i < region.Count; i++)
+                    foreach (var direction in GenAdj.CardinalDirections)
+                    {
+                        var next = region[i] + direction;
+                        if (remaining.Remove(next)) region.Add(next);
+                    }
+                regions.Add(region);
+            }
+            return regions;
+        }
+
+        [Command("bills", Access.Act, "workbench or medical bills {id, op: list|add|remove|clear, recipe?, count?, index?, part?: body part index}; surgery may open a confirmation")]
         private static object Bills(Args a)
         {
             var bench = G.Thing(a.Need("id")) as IBillGiver ?? throw new CommandError("not a workbench");
-            // Buildings must be yours; pawns (medical operations) follow the health tab: colonists, prisoners, own animals.
-            if (Bridge.Settings.fairPlay && (bench is Pawn patient ? patient.Faction != Faction.OfPlayer && !patient.IsPrisonerOfColony && patient.HostFaction != Faction.OfPlayer : ((Thing)bench).Faction != Faction.OfPlayer))
-                throw new CommandError("fair-play mode: not your workbench or patient");
+            if (Bridge.Settings.fairPlay && (bench is Pawn patient ? !CanManageOperations(patient) : bench is Corpse || ((Thing)bench).Faction != Faction.OfPlayer))
+                throw new CommandError("fair-play mode: cannot manage bills for this workbench or patient");
             var stack = bench.BillStack;
+            bool Available(RecipeDef r) => r.AvailableNow && (bench is Pawn || !Bridge.Settings.fairPlay || r.AvailableOnNow((Thing)bench));
             switch (a.Str("op") ?? "list")
             {
+                case "list": break;
                 case "add":
+                    if (Bridge.Settings.fairPlay && stack.Count >= 15) throw new CommandError("fair-play mode: bill limit reached");
                     var recipe = G.Def<RecipeDef>(a.Str("recipe"));
                     if (!((Thing)bench).def.AllRecipes.Contains(recipe)) throw new CommandError(recipe.defName + " is not made at this workbench; see recipes");
-                    if (Bridge.Settings.fairPlay && !recipe.AvailableNow) throw new CommandError("fair-play mode: " + recipe.defName + " is not available yet (research missing)");
+                    if (Bridge.Settings.fairPlay && !Available(recipe)) throw new CommandError("fair-play mode: " + recipe.defName + " is not available here yet");
+                    if (bench is Pawn pawn)
+                    {
+                        OrderSurgery(pawn, recipe, a);
+                        break;
+                    }
+                    int count = a.Int("count", 1);
+                    if (count < 1) throw new CommandError("count must be positive");
                     var bill = recipe.MakeNewBill();
-                    if (bill is Bill_Production bp && a.Has("count")) { bp.repeatMode = BillRepeatModeDefOf.RepeatCount; bp.repeatCount = a.Int("count", 1); }
+                    if (bill is Bill_Production bp && a.Has("count")) { bp.repeatMode = BillRepeatModeDefOf.RepeatCount; bp.repeatCount = count; }
                     stack.AddBill(bill); break;
-                case "remove": stack.Delete(stack.Bills[a.Int("index", 0)]); break;
-                case "clear": stack.Clear(); break;
+                case "remove":
+                    int index = a.Int("index", 0);
+                    if (index < 0 || index >= stack.Count) throw new CommandError("no bill at that index");
+                    stack.Delete(stack.Bills[index]); break;
+                case "clear":
+                    foreach (var existing in stack.Bills.ToList()) stack.Delete(existing);
+                    break;
+                default: throw new CommandError("op must be list, add, remove or clear");
             }
-            return new { bills = stack.Bills.Select(b => b.LabelCap.ToString()).ToList(), recipes = ((Thing)bench).def.AllRecipes.Where(r => r.AvailableNow).Select(r => r.defName).ToList() };
+            return new { bills = stack.Bills.Select(b => b.LabelCap.ToString()).ToList(), recipes = ((Thing)bench).def.AllRecipes.Where(Available).Select(r => r.defName).ToList() };
+        }
+
+        private static bool CanManageOperations(Pawn pawn)
+        {
+            // Условия открытия вкладки операций из ITab_Pawn_Health.ShouldAllowOperations.
+            if (pawn.Dead || (pawn.IsMutant && !pawn.mutant.Def.entitledToMedicalCare)) return false;
+            if (!pawn.def.AllRecipes.Any(r => r.AvailableNow && r.AvailableOnNow(pawn))) return false;
+            if (pawn.Faction == Faction.OfPlayer || pawn.IsPrisonerOfColony ||
+                (pawn.HostFaction == Faction.OfPlayer && !pawn.health.capacities.CapableOf(PawnCapacityDefOf.Moving))) return true;
+            if (pawn.RaceProps.IsFlesh && pawn.Faction?.HostileTo(Faction.OfPlayer) == true) return false;
+            return !pawn.RaceProps.Humanlike && pawn.Downed;
+        }
+
+        private static void OrderSurgery(Pawn pawn, RecipeDef recipe, Args a)
+        {
+            if (pawn.Dead || pawn.MapHeld == null) throw new CommandError("patient unavailable");
+            var report = recipe.Worker.AvailableReport(pawn);
+            if (!report.Accepted) throw new CommandError(report.Reason ?? "operation unavailable");
+            BodyPartRecord? part = null;
+            if (recipe.targetsBodyPart)
+            {
+                var parts = recipe.Worker.GetPartsToApplyOn(pawn, recipe).Where(p => recipe.AvailableOnNow(pawn, p)).ToList();
+                if (parts.Count == 0) throw new CommandError("no eligible body part");
+                if (!a.Has("part") && parts.Count == 1) part = parts[0];
+                else if (int.TryParse(a.Str("part"), out int index)) part = parts.FirstOrDefault(p => p.Index == index);
+                if (part == null) throw new CommandError("choose part=<index> from " +
+                    string.Join(", ", parts.Select(p => recipe.hideBodyPartNames ? p.Index.ToString() : p.Index + " " + p.Label)));
+            }
+            else if (a.Has("part") || (recipe.addsHediff != null && pawn.health.hediffSet.HasHediff(recipe.addsHediff)))
+                throw new CommandError("operation not applicable");
+            // MakeNewBill создаёт производственное задание. Действие вкладки здоровья создаёт Bill_Medical
+            // и при необходимости запрашивает подтверждение или выбор ксенозародыша.
+            var makeOption = typeof(HealthCardUtility).GetMethod("GenerateSurgeryOption", BindingFlags.Static | BindingFlags.NonPublic,
+                null, new[] { typeof(Pawn), typeof(Thing), typeof(RecipeDef), typeof(IEnumerable<ThingDef>), typeof(AcceptanceReport), typeof(int), typeof(BodyPartRecord) }, null);
+            var missing = recipe.PotentiallyMissingIngredients(null, pawn.MapHeld).ToList();
+            if (missing.Count != 0) throw new CommandError("missing medical ingredients");
+            var option = makeOption?.Invoke(null, new object?[] { pawn, pawn, recipe, missing, report, 0, part }) as FloatMenuOption;
+            if (option == null || option.Disabled) throw new CommandError(option?.Label ?? "surgery option unavailable");
+            option.Chosen(false, null);
         }
 
         [Command("work", Access.Act, "work priorities {id, work?, priority 0..4?}; 1,2,4 switch on manual priorities")]
@@ -234,7 +425,12 @@ namespace AgentBridge
         {
             var p = G.OwnPawn(a);
             if (p.timetable == null) throw new CommandError("pawn has no schedule");
-            if (a.Has("hour")) p.timetable.SetAssignment(a.Int("hour", 0), G.Def<TimeAssignmentDef>(a.Str("assignment") ?? "Anything"));
+            if (a.Has("hour"))
+            {
+                int hour = a.Int("hour", 0);
+                if (hour < 0 || hour >= 24) throw new CommandError("hour must be 0..23");
+                p.timetable.SetAssignment(hour, G.Def<TimeAssignmentDef>(a.Str("assignment") ?? "Anything"));
+            }
             return string.Join(" ", Enumerable.Range(0, 24).Select(h => p.timetable.GetAssignment(h).defName.Substring(0, 2)).ToArray());
         }
 
@@ -249,23 +445,48 @@ namespace AgentBridge
             return Find.ResearchManager.GetProject()?.defName ?? "none";
         }
 
-        [Command("quest-accept", Access.Act, "accept quest {id, pawn?: accepter ThingID when the quest needs one}")]
+        internal static IEnumerable<Reward> VisibleRewards(QuestPart_Choice.Choice choice) => choice.rewards.Where(r => r.StackElements.Any());
+
+        internal static bool RequiresAccepter(Quest quest, QuestPart_Choice group, QuestPart_Choice.Choice chosen)
+        {
+            // Как в окне заданий, исключаем лишь части, принадлежащие только отклонённым наградам.
+            var discarded = new HashSet<QuestPart>(group.choices.Where(c => c != chosen).SelectMany(c => c.questParts));
+            discarded.ExceptWith(chosen.questParts);
+            return quest.PartsListForReading.Any(part => !discarded.Contains(part) && part.RequiresAccepter);
+        }
+
+        [Command("quest-accept", Access.Act, "accept quest {id, choice?: zero-based reward index from quests, required for multiple options, pawn?: accepter ThingID}")]
         private static object QuestAccept(Args a)
         {
-            var q = Find.QuestManager.QuestsListForReading.FirstOrDefault(x => x.id == a.Int("id", -1) && !x.hidden && !x.hiddenInUI) ?? throw new CommandError("no quest");
-            // The quest tab's Accept button: still open, its requirements met, and an eligible accepter when required.
+            if (!int.TryParse(a.Need("id"), out int id)) throw new CommandError("quest id must be an integer");
+            var q = Find.QuestManager.QuestsListForReading.FirstOrDefault(x => x.id == id && !x.hidden && !x.hiddenInUI) ?? throw new CommandError("no quest");
             if (q.State != QuestState.NotYetAccepted) throw new CommandError("quest is " + q.State);
             var can = QuestUtility.CanAcceptQuest(q);
             if (!can.Accepted) throw new CommandError("cannot accept: " + (can.Reason ?? "requirements not met"));
-            Pawn? accepter = null;
-            if (q.RequiresAccepter)
+            var groups = q.PartsListForReading.OfType<QuestPart_Choice>().ToList();
+            if (groups.Count > 1) throw new CommandError("multiple reward groups; accept this quest in the game");
+            var group = groups.FirstOrDefault();
+            QuestPart_Choice.Choice? chosen = null;
+            if (group != null)
             {
-                // Candidates as in the quest tab: colonists on maps, in caravans and in travelling transporters.
-                var candidates = PawnsFinder.AllMapsCaravansAndTravellingTransporters_Alive_FreeColonists;
+                if (!a.Has("choice") && group.choices.Count > 1)
+                    throw new CommandError("choose a reward with choice=<index>; see quests");
+                if (!int.TryParse(a.Str("choice") ?? "0", out int index)) throw new CommandError("choice must be a zero-based integer");
+                chosen = group.choices.ElementAtOrDefault(index);
+                if (chosen == null || !VisibleRewards(chosen).Any())
+                    throw new CommandError("no such reward choice; see quests");
+            }
+            else if (a.Has("choice")) throw new CommandError("this quest has no reward choices");
+            Pawn? accepter = null;
+            if (group == null ? q.RequiresAccepter : RequiresAccepter(q, group, chosen!))
+            {
+                var candidates = PawnsFinder.AllMapsCaravansAndTravellingTransporters_Alive_FreeColonists_NoSuspended;
                 string? want = a.Str("pawn");
                 accepter = candidates.FirstOrDefault(p => (want == null || p.ThingID == want) && QuestUtility.CanPawnAcceptQuest(p, q));
                 if (accepter == null) throw new CommandError("no colonist can accept this quest" + (want != null ? " (that pawn is not eligible)" : ""));
             }
+            // Choose удаляет остальные награды из задания. Все проверки должны завершиться до этого вызова.
+            group?.Choose(chosen!);
             q.Accept(accepter);
             return q.State.ToString();
         }
@@ -293,7 +514,7 @@ namespace AgentBridge
             }, a.Timeout, () => { savesInFlight.Remove(name); return new CommandError("save not confirmed within timeout"); });
         }
 
-        [Command("load", Access.Act, "load a save {name} (exact name from saves); waits until playable")]
+        [Command("load", Access.Act, "load a save {name, currentMods?=false}; reports mod mismatch instead of silently waiting")]
         private static object Load(Args a)
         {
             string name = a.Need("name");
@@ -301,11 +522,24 @@ namespace AgentBridge
             if (name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 || !GenFilePaths.AllSavedGameFiles.Any(f => Path.GetFileNameWithoutExtension(f.Name) == name))
                 throw new CommandError("no save '" + name + "'; see saves");
             var before = Current.Game;
+            var previousWindows = Find.WindowStack.Windows.ToList();
             GameDataSaveLoader.CheckVersionAndLoadGame(name);
+            var mismatch = Find.WindowStack.Windows.OfType<Dialog_ModMismatch>().FirstOrDefault(w => !previousWindows.Contains(w));
+            if (mismatch != null && a.Bool("currentMods", false)) mismatch.OnAcceptKeyPressed();
             // Done only when a different Game is fully playing; the old one still reports Playing for a frame.
-            return new Pending(() => Current.Game != null && !ReferenceEquals(Current.Game, before) && G.Playing && !LongEventHandler.AnyEventNowOrWaiting
-                    ? new { loaded = Bridge.LastSave = name, tick = Find.TickManager.TicksGame } : null,
-                a.Timeout, () => new { loading = name, done = false, windows = Observe.Windows(a) });
+            return new Pending(() =>
+            {
+                if (mismatch != null && Find.WindowStack.Windows.Contains(mismatch))
+                    return new { loading = name, done = false, blocked = "mod-mismatch", windows = Observe.Windows(a) };
+                return Current.Game != null && !ReferenceEquals(Current.Game, before) && G.Playing && !LongEventHandler.AnyEventNowOrWaiting
+                    ? (object)new { loaded = Bridge.LastSave = name, tick = Find.TickManager.TicksGame } : null;
+            },
+                a.Timeout, () => new { loading = name, done = false, windows = Observe.Windows(a) })
+            {
+                ObserveAfterReply = () => Current.Game != null && !ReferenceEquals(Current.Game, before) && G.Playing && !LongEventHandler.AnyEventNowOrWaiting
+                    ? "completed" : mismatch != null && Find.WindowStack.Windows.Contains(mismatch) ? null
+                    : !LongEventHandler.AnyEventNowOrWaiting ? "cancelled" : null
+            };
         }
 
         [Command("main-menu", Access.Act, "quit to main menu without saving {confirm:true}")]

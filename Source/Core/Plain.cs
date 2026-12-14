@@ -42,7 +42,9 @@ namespace AgentBridge
             return v.ToString();
         }
 
-        public static bool IsAnonymous(Type t) => t.Name.Contains("AnonymousType") || (t.Name.StartsWith("<>") && t.IsDefined(typeof(System.Runtime.CompilerServices.CompilerGeneratedAttribute), false));
+        public static bool IsAnonymous(Type t) => !t.IsArray &&
+            (t.Name.StartsWith("<>f__AnonymousType", StringComparison.Ordinal) || t.Name.StartsWith("VB$AnonymousType", StringComparison.Ordinal)) &&
+            t.IsDefined(typeof(System.Runtime.CompilerServices.CompilerGeneratedAttribute), false);
 
         private static float Round(float f) => (float)Math.Round(f, 3);
 
@@ -56,13 +58,13 @@ namespace AgentBridge
         public static object? Dump(object? v, int depth)
         {
             budget = 20000;
-            return Inner(v, depth);
+            return Inner(v, Args.Clamp(depth, 0, 4));
         }
 
         private static object? Inner(object? v, int depth)
         {
-            if (v == null) return null;
             if (--budget < 0) return "…";
+            if (v == null) return null;
             if (v is Type) return Of(v);
             var type = v.GetType();
             if (type.IsPrimitive || type.IsEnum || v is string || v is decimal || v is IntVec3 || v is Vector3 || v is TaggedString || v is LocalTargetInfo || v is Rot4) return Of(v);
@@ -75,6 +77,7 @@ namespace AgentBridge
             for (var t = type; t != null && t != typeof(object); t = t.BaseType)
                 foreach (var f in t.GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly))
                 {
+                    if (budget <= 0) return result;
                     if (f.Name.IndexOf('<') >= 0 || result.ContainsKey(f.Name)) continue;
                     try { result[f.Name] = Inner(f.GetValue(v), depth - 1); }
                     catch (Exception e) { result[f.Name] = "!" + e.GetType().Name; }

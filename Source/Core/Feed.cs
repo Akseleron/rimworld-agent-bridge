@@ -27,8 +27,9 @@ namespace AgentBridge
 
         public static long Last { get { lock (gate) return seq; } }
 
-        public static void Add(string kind, string level, string? text, bool hidden = false)
+        public static void Add(string kind, string level, string? text, bool hidden = false, string? stack = null)
         {
+            if (kind == "log") ErrorSummary.Add(level, text == null ? null : text + (string.IsNullOrEmpty(stack) ? "" : "\n" + stack));
             if (text != null && text.Length > 1500) text = text.Substring(0, 1500) + "…";
             lock (gate)
             {
@@ -70,7 +71,7 @@ namespace AgentBridge
             if (Bridge.HarmonyActive) return;
             var messages = Log.Messages.ToList();
             int start = lastSeenLog == null ? messages.Count : messages.LastIndexOf(lastSeenLog) + 1;
-            for (int i = start; i < messages.Count; i++) Add("log", messages[i].type.ToString(), messages[i].text);
+            for (int i = start; i < messages.Count; i++) Add("log", messages[i].type.ToString(), messages[i].text, stack: messages[i].StackTrace);
             if (messages.Count > 0) lastSeenLog = messages[messages.Count - 1];
             var letters = Current.ProgramState == ProgramState.Playing ? Verse.Find.LetterStack?.LettersListForReading : null;
             if (letters != null)

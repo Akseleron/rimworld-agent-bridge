@@ -8,7 +8,7 @@
   <AB_Off>꺼짐</AB_Off>
   <AB_Section_Server>서버</AB_Section_Server>
   <AB_Enable>에이전트 서버 사용</AB_Enable>
-  <AB_Enable_Tip>로컬 AI 에이전트(Claude Code, Codex, 스크립트)가 127.0.0.1을 통해 게임을 제어할 수 있게 합니다. 네트워크에서는 접근할 수 없습니다.</AB_Enable_Tip>
+  <AB_Enable_Tip>로컬 AI 에이전트(MCP, 스크립트)가 127.0.0.1을 통해 게임을 제어할 수 있게 합니다. 네트워크에서는 접근할 수 없습니다.</AB_Enable_Tip>
   <AB_Port>포트</AB_Port>
   <AB_ReadOnly>읽기 전용 모드 (에이전트는 관찰만 가능)</AB_ReadOnly>
   <AB_AllowDev>개발자 명령 허용 (생성, 피해, 사건)</AB_AllowDev>
@@ -42,4 +42,47 @@
   <AB_FairPlay_Tip>에이전트는 플레이어와 똑같은 능력만 가집니다: 개발자 명령, 코드, 리플렉션 없음, 전장의 안개 너머나 숨겨진 사건 엿보기 없음, 속도 최대 3. AI가 정직하게 플레이하도록 합니다.</AB_FairPlay_Tip>
   <AB_FolderOpened>폴더를 여는 중입니다. 경로가 클립보드에 있습니다:</AB_FolderOpened>
   <AB_ReportOpened>브라우저에서 새 GitHub 이슈를 여는 중입니다. 전체 보고서는 클립보드에 있습니다. 이슈에 붙여 넣으세요.</AB_ReportOpened>
+
+  <!-- Activity indicator -->
+  <AB_IndicatorRecording>Diagnostics recording\nTPS, tick time and errors are being collected.</AB_IndicatorRecording>
+  <AB_IndicatorActivity>Agent Bridge activity</AB_IndicatorActivity>
+  <AB_IndicatorProfile>Detailed profiling is active; it may temporarily affect TPS.</AB_IndicatorProfile>
+  <AB_IndicatorPaused>Game paused: logs continue; TPS measurements wait.</AB_IndicatorPaused>
+  <AB_IndicatorFailed>The latest bridge request failed.</AB_IndicatorFailed>
+
+  <!-- Интерфейс состояния и локальные метрики -->
+  <AB_StatusSection>Agent status and local TPS</AB_StatusSection>
+  <AB_StatusLegacy>Use the old text indicator</AB_StatusLegacy>
+  <AB_StatusPosition>Position: {0}</AB_StatusPosition>
+  <AB_PositionTopRight>Top right</AB_PositionTopRight>
+  <AB_PositionTopLeft>Top left</AB_PositionTopLeft>
+  <AB_PositionBottomRight>Bottom right</AB_PositionBottomRight>
+  <AB_PositionBottomLeft>Bottom left</AB_PositionBottomLeft>
+  <AB_PositionCustom>Custom (saved)</AB_PositionCustom>
+  <AB_StatusMove>Move status block</AB_StatusMove>
+  <AB_StatusMoveTip>Drag this block; release to save. Escape cancels positioning.</AB_StatusMoveTip>
+  <AB_StatusClick>Click for details and controls.</AB_StatusClick>
+  <AB_StatusAcknowledge>Acknowledge errors</AB_StatusAcknowledge>
+  <AB_StatusStopProfile>Stop detailed profiling</AB_StatusStopProfile>
+  <AB_StatusProfile>Detailed profile: {0}% of the requested interval, {1} s</AB_StatusProfile>
+  <AB_StatusRequestError>Request failed ({0}): {1}</AB_StatusRequestError>
+  <AB_TaskLine>#{0} {1}: {2} ({3} s) </AB_TaskLine>
+  <AB_TaskCount>{0} active operation(s)</AB_TaskCount>
+  <AB_TaskRunning>running</AB_TaskRunning>
+  <AB_TaskConfirmation>awaiting confirmation</AB_TaskConfirmation>
+  <AB_TaskCompleted>completed</AB_TaskCompleted>
+  <AB_TaskTimeout>timed out</AB_TaskTimeout>
+  <AB_TaskCancelled>cancelled</AB_TaskCancelled>
+  <AB_TaskError>failed</AB_TaskError>
+  <AB_TpsEnable>Collect local TPS statistics</AB_TpsEnable>
+  <AB_TpsTip>Off by default. Samples every 5 seconds; four rotating files of up to 8 MiB each, queue of 32 records. No automatic profiling or uploads. A running external collector is not duplicated or stopped.</AB_TpsTip>
+  <AB_TpsRecording>TPS: recording locally</AB_TpsRecording>
+  <AB_TpsPaused>TPS: paused game; local samples continue</AB_TpsPaused>
+  <AB_TpsExternal>TPS: external collector active; built-in collector stands by</AB_TpsExternal>
+  <AB_TpsWaiting>TPS: enabled; waiting for a loaded game</AB_TpsWaiting>
+  <AB_TpsStopping>TPS: finishing queued writes</AB_TpsStopping>
+  <AB_TpsError>TPS: write failed; check status and toggle collection to retry</AB_TpsError>
+  <AB_TpsOff>TPS: collection off</AB_TpsOff>
+  <AB_TpsValue>Observed throughput: {0} ticks/s (wall clock)</AB_TpsValue>
+  <AB_TpsLocal>Stored locally only. Profiled intervals are marked.</AB_TpsLocal>
 </LanguageData>

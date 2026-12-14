@@ -134,6 +134,7 @@ namespace AgentBridge
             {
                 case null: sb.Append("null"); return;
                 case string s: WriteString(sb, s.IndexOf('<') >= 0 ? RichText.Replace(s, "") : s); return;
+                case char ch: WriteString(sb, ch.ToString()); return;
                 case bool b: sb.Append(b ? "true" : "false"); return;
                 case float f: WriteDouble(sb, f); return;
                 case double d: WriteDouble(sb, d); return;
