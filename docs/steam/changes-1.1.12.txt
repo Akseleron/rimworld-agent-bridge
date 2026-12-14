@@ -1,6 +1,6 @@
 RimWorld 1.7 · Agent Bridge
 
-This update adds English and Russian setup guides, refreshes the packaged tools and links the GitHub release. The game code is unchanged from the first 1.1.12 upload. The rebuilt DLL now identifies the release commit.
+This update adds English and Russian setup guides, refreshes the packaged tools and links the GitHub release. It also fixes a Windows test failure where simultaneous errors could split across several groups during startup.
 
 Fixes in 1.1.12
 • Turrets now receive turret orders, including when a target is supplied with a button press.
@@ -12,7 +12,7 @@ Fixes in 1.1.12
 
 Русский
 
-Добавлены инструкции по подключению на двух языках, обновлены инструменты и ссылки на выпуск GitHub. Игровой код с первой публикации 1.1.12 не менялся. В пересобранной DLL теперь указан коммит релиза.
+Добавлены инструкции по подключению на двух языках, обновлены инструменты и ссылки на выпуск GitHub. Исправлена найденная при проверке на Windows ошибка, из-за которой одинаковые сообщения при запуске могли попасть в разные группы.
 
 Исправления в 1.1.12
 • Турели получают штатный приказ, в том числе при указании цели вместе с нажатием кнопки.

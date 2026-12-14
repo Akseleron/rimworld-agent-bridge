@@ -23,15 +23,24 @@ namespace AgentBridge
         {
             lock (gate) return new { sequence, level = latestLevel, message = latestMessage };
         }
-        private static readonly Regex secrets = new Regex(@"(?i)(\b(?:token|password|authorization|api[_-]?key)\s*[:=]\s*)\S+", RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(10));
-        private static readonly Regex authorization = new Regex(@"(?im)(authorization\s*[:=]\s*)[^\r\n]+", RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(10));
-        private static readonly Regex paths = new Regex(@"(?:[A-Za-z]:\\|/(?:home|Users|tmp|run)/)[^\s\r\n]+", RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(10));
+        // Шаблоны фиксированы, длина входа ограничена. Линейный поиск даёт одинаковый ключ
+        // даже при первом запуске на загруженном процессоре.
+        private const RegexOptions Options = RegexOptions.CultureInvariant | RegexOptions.NonBacktracking;
+        private static readonly Regex secrets = new Regex(@"(?i)(\b(?:token|password|authorization|api[_-]?key)\s*[:=]\s*)\S+", Options, Regex.InfiniteMatchTimeout);
+        private static readonly Regex authorization = new Regex(@"(?im)(authorization\s*[:=]\s*)[^\r\n]+", Options, Regex.InfiniteMatchTimeout);
+        private static readonly Regex paths = new Regex(@"(?:[A-Za-z]:\\|/(?:home|Users|tmp|run)/)[^\s\r\n]+", Options, Regex.InfiniteMatchTimeout);
+
         private static string Clean(string text)
         {
             text = text.Substring(0, Math.Min(text.Length, 12000));
-            try { return paths.Replace(secrets.Replace(authorization.Replace(text, "$1[redacted]"), "$1[redacted]"), "[path]"); }
-            catch (RegexMatchTimeoutException) { return "[message omitted: sanitization timeout]"; }
+            if (text.AsSpan().IndexOfAny(':', '=') >= 0)
+            {
+                text = authorization.Replace(text, "$1[redacted]");
+                text = secrets.Replace(text, "$1[redacted]");
+            }
+            return text.AsSpan().IndexOfAny('/', '\\') < 0 ? text : paths.Replace(text, "[path]");
         }
+
         internal static void Add(string level, string? text)
         {
             if (text == null || (level != "Error" && level != "Warning")) return;

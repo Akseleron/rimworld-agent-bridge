@@ -12,6 +12,7 @@ static class Tests
     {
         Parallel.For(0, 1000, i => ErrorSummary.Add("Error", "identical error\n at Mod.Type.Method()"));
         var summary = Snapshot(ErrorSummary.Read(0, 10));
+        Check(summary.GetProperty("groups").GetArrayLength() == 1, "identical messages must have a single group");
         var first = summary.GetProperty("groups")[0];
         Check(first.GetProperty("count").GetInt64() == 1000, "concurrent repeat count");
         Check(first.GetProperty("firstUtc").GetString() != null, "UTC timestamps");
@@ -22,6 +23,13 @@ static class Tests
         ErrorSummary.Add("Warning", "password=secret token=abc\nAuthorization: Bearer PRIVATE\nat /home/person/private/mod.cs:40");
         var redacted = JsonSerializer.Serialize(ErrorSummary.Read(cursor, 10));
         Check(!redacted.Contains("secret") && !redacted.Contains("PRIVATE") && !redacted.Contains("/home/person"), "redaction");
+        Check(redacted.Contains("[redacted]") && redacted.Contains("[path]"), "keep useful text after masking");
+        var since = Snapshot(ErrorSummary.Read(0, 10)).GetProperty("cursor").GetInt64();
+        Parallel.For(0, 1000, i => ErrorSummary.Add("Warning", "api_key=value" + i + "\r\nAuthorization: Bearer token" + i + "\r\nat C:\\Users\\sample\\file.cs:10"));
+        var masked = Snapshot(ErrorSummary.Read(since, 10)).GetProperty("groups");
+        Check(masked.GetArrayLength() == 1 && masked[0].GetProperty("count").GetInt64() == 1000, "redacted group under contention");
+        Check(masked[0].GetProperty("message").GetString()?.TrimEnd() == "api_key=[redacted]", "api key redaction");
+        Check(masked[0].GetProperty("stack").GetString() == "Authorization: [redacted]\r\nat [path]", "authorization and Windows path");
         for (int i = 0; i < 300; i++) ErrorSummary.Add("Error", "unique " + i);
         summary = Snapshot(ErrorSummary.Read(0, 256));
         Check(summary.GetProperty("groups").GetArrayLength() == 256, "bounded error groups");

@@ -3,6 +3,7 @@
 **English** · [Русский](CHANGELOG.ru.md)
 
 ## 1.1.12
+- Fixed inconsistent grouping of repeated errors during concurrent startup. Sensitive values and paths are masked before grouping.
 - Handle colony queries at the main menu, missing pawn policy trackers, invalid blueprints and missing body parts before making changes.
 - Use turret targeting for turrets. Keep available gizmos when another mod fails while listing commands.
 - Agent requests can require fair play with `requireFairPlay=true`. Live tests require `--use-current` to modify a loaded test colony.

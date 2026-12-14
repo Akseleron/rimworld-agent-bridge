@@ -6,6 +6,8 @@ Agent Bridge connects a running colony to an MCP client or a local script. Start
 
 Download **AgentBridge-1.1.12.zip** under Assets and extract it into RimWorld’s `Mods` folder. Enable one copy of Agent Bridge and restart the game. The automatic source archives require a build. Workshop subscribers can use Steam’s update instead.
 
+**Diagnostics** · Errors that arrive together during startup now share a stable count. Masking of credentials and local paths happens before grouping.
+
 ### Eight reported command failures
 
 | Command | What changed |
@@ -34,6 +36,8 @@ Agent Bridge подключает MCP-клиент или скрипт к зап
 ### Установка
 
 Скачайте **AgentBridge-1.1.12.zip** из раздела Assets и распакуйте в папку `Mods` игры. Включите одну копию мода и перезапустите RimWorld. Автоматические архивы исходников требуют сборки. Если вы подписаны в Мастерской, достаточно обновления через Steam.
+
+**Диагностика** · Одинаковые ошибки, поступившие одновременно при запуске, теперь попадают в одну группу. Секреты и локальные пути скрываются до подсчёта.
 
 ### Что исправлено
 
