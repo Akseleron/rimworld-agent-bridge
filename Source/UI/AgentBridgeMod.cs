@@ -11,9 +11,8 @@ namespace AgentBridge
     public sealed class Settings : ModSettings
     {
         public bool enabled = true, readOnly, allowDev = true, allowPower = true, requireDevMode = true, showOverlay = true;
-        public bool telemetry = true, crashReports = true, consentAsked, fairPlay;
+        public bool telemetry = true, crashReports = true, privacyNoticeShown, fairPlay;
         public int port = 8765;
-        public string installId = "";
         public bool compactOverlay = true, tpsCollect, tpsMigrationChecked;
         public int overlayPosition;
         public float overlayX = 1f, overlayY;
@@ -30,8 +29,7 @@ namespace AgentBridge
             Scribe_Values.Look(ref fairPlay, "fairPlay", false);
             Scribe_Values.Look(ref telemetry, "telemetry", true);
             Scribe_Values.Look(ref crashReports, "crashReports", true);
-            Scribe_Values.Look(ref consentAsked, "consentAsked", false);
-            Scribe_Values.Look(ref installId, "installId", "");
+            Scribe_Values.Look(ref privacyNoticeShown, "privacyNoticeShown", false);
             Scribe_Values.Look(ref compactOverlay, "compactOverlay", true);
             Scribe_Values.Look(ref overlayPosition, "overlayPosition", 0);
             Scribe_Values.Look(ref overlayX, "overlayX", 1f);
@@ -54,7 +52,6 @@ namespace AgentBridge
         {
             Pack = content;
             Settings = GetSettings<Settings>();
-            if (string.IsNullOrEmpty(Settings.installId)) { Settings.installId = Guid.NewGuid().ToString("N"); Settings.Write(); }
             portBuffer = Settings.port.ToString();
         }
 
@@ -115,8 +112,10 @@ namespace AgentBridge
             if (ButtonPair(l, "AB_NewToken", "AB_OpenTools", out second)) { if (second) External.Open(External.FolderUri(ToolsDir), ToolsDir, "AB_FolderOpened"); else { Bridge.RegenerateToken(); Bridge.Clients.Clear(); } }
             l.GapLine();
             l.Label("AB_Section_Privacy".Translate());
+            var previous = (s.telemetry, s.crashReports);
             l.CheckboxLabeled("AB_Telemetry".Translate(), ref s.telemetry, "AB_Telemetry_Tip".Translate());
             l.CheckboxLabeled("AB_CrashReports".Translate(), ref s.crashReports, "AB_CrashReports_Tip".Translate());
+            if (previous != (s.telemetry, s.crashReports)) Telemetry.SettingsChanged();
             if (!Telemetry.HasEndpoint) { GUI.color = Color.gray; l.Label("AB_NoEndpoint".Translate()); GUI.color = Color.white; }
             else if (Telemetry.LastStatus != null) { GUI.color = Color.gray; l.Label("AB_LastReport".Translate(Telemetry.LastStatus)); GUI.color = Color.white; }
             if (ButtonPair(l, "AB_PreviewData", "AB_ReportBug", out second)) { if (second) BugReport.Open(); else Find.WindowStack.Add(new Dialog_MessageBox(Telemetry.Preview())); }

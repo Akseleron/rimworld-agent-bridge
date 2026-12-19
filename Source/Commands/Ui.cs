@@ -204,7 +204,6 @@ namespace AgentBridge
             var all = Find.WindowStack.Windows;
             var w = a.Has("index") ? all.ElementAtOrDefault(a.Int("index", -1)) : windows.LastOrDefault();
             if (w == null) throw new CommandError("no window");
-            if (w is Telemetry.ConsentDialog) throw new CommandError("only the player can answer the telemetry prompt");
             if (Bridge.Settings.fairPlay && w.IsDebug) throw new CommandError("fair-play mode: developer windows are off limits");
             string expectedType = a.Str("expectedType");
             if (expectedType != null && w.GetType().Name != expectedType && w.GetType().FullName != expectedType)

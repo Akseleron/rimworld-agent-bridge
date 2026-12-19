@@ -33,10 +33,7 @@
   <AB_AgentLine>{0}: {1} päringut, {2} viga, viimane {3} ({4} s tagasi)</AB_AgentLine>
   <AB_Section_Recent>Viimased käsud</AB_Section_Recent>
   <AB_Overlay>Agent {0}: {1}</AB_Overlay>
-  <AB_ConsentTitle>Agent Bridge</AB_ConsentTitle>
-  <AB_ConsentText>Agent Bridge võib saata anonüümset kasutusstatistikat ja veateateid, et vead kiiresti parandataks. Isikuandmeid, salvestuste nimesid ega failiteid ei koguta. Seda saab igal ajal muuta: Valikud → Modide seaded → Agent Bridge.</AB_ConsentText>
-  <AB_ConsentAccept>Luba</AB_ConsentAccept>
-  <AB_ConsentDecline>Ära saada</AB_ConsentDecline>
+  <AB_PrivacyNotice>Agent Bridge — Anonüümne statistika ja veateated on sisse lülitatud. Neid saab modi seadetes välja lülitada.</AB_PrivacyNotice>
   <AB_LastReport>Viimane aruanne: {0}</AB_LastReport>
   <AB_FairPlay>Aus mäng (ainult see, mida mängija saab)</AB_FairPlay>
   <AB_FairPlay_Tip>Agendid saavad täpselt mängija võimed: arendajakäsud, kood ja refleksioon on keelatud, sõjaudu ega varjatud sündmusi ei näe, kiirus kuni 3. Et tehisintellekt mängiks ausalt.</AB_FairPlay_Tip>

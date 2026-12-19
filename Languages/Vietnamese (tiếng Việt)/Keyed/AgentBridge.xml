@@ -33,10 +33,7 @@
   <AB_AgentLine>{0}: {1} yêu cầu, {2} lỗi, gần nhất {3} ({4} giây trước)</AB_AgentLine>
   <AB_Section_Recent>Lệnh gần đây</AB_Section_Recent>
   <AB_Overlay>Tác tử {0}: {1}</AB_Overlay>
-  <AB_ConsentTitle>Agent Bridge</AB_ConsentTitle>
-  <AB_ConsentText>Agent Bridge có thể gửi thống kê sử dụng và báo cáo lỗi ẩn danh để sửa lỗi nhanh hơn. Không thu thập dữ liệu cá nhân, tên bản lưu hay đường dẫn tệp. Bạn có thể thay đổi bất cứ lúc nào trong Tùy chọn → Cài đặt mod → Agent Bridge.</AB_ConsentText>
-  <AB_ConsentAccept>Cho phép</AB_ConsentAccept>
-  <AB_ConsentDecline>Không gửi</AB_ConsentDecline>
+  <AB_PrivacyNotice>Agent Bridge — Thống kê ẩn danh và báo cáo lỗi đang bật. Bạn có thể tắt trong cài đặt bản mod.</AB_PrivacyNotice>
   <AB_LastReport>Báo cáo gần nhất: {0}</AB_LastReport>
   <AB_FairPlay>Chơi công bằng (chỉ những gì người chơi làm được)</AB_FairPlay>
   <AB_FairPlay_Tip>Tác tử có đúng khả năng của người chơi: không lệnh nhà phát triển, không mã hay phản chiếu, không nhìn xuyên sương mù chiến tranh hay sự kiện ẩn, tốc độ tối đa 3. Để AI chơi trung thực.</AB_FairPlay_Tip>

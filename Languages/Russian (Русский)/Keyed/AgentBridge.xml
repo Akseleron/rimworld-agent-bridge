@@ -33,10 +33,7 @@
   <AB_AgentLine>{0}: запросов {1}, ошибок {2}, последняя {3} ({4} с назад)</AB_AgentLine>
   <AB_Section_Recent>Последние команды</AB_Section_Recent>
   <AB_Overlay>Агент {0}: {1}</AB_Overlay>
-  <AB_ConsentTitle>Agent Bridge</AB_ConsentTitle>
-  <AB_ConsentText>Agent Bridge может отправлять анонимную статистику и отчёты об ошибках, чтобы баги исправлялись быстрее. Личные данные, названия сохранений и пути к файлам не собираются. Изменить выбор можно в любой момент: Настройки → Настройки модов → Agent Bridge.</AB_ConsentText>
-  <AB_ConsentAccept>Разрешить</AB_ConsentAccept>
-  <AB_ConsentDecline>Не отправлять</AB_ConsentDecline>
+  <AB_PrivacyNotice>Agent Bridge — Анонимная статистика и отчёты об ошибках включены. Отключить их можно в настройках мода.</AB_PrivacyNotice>
   <AB_LastReport>Последний отчёт: {0}</AB_LastReport>
   <AB_FairPlay>Честная игра (только то, что может игрок)</AB_FairPlay>
   <AB_FairPlay_Tip>Агенту доступно ровно то же, что игроку: без dev-команд, кода и рефлексии, без подглядывания сквозь туман войны и за скрытыми событиями, скорость до 3. Для честного прохождения игры ИИ.</AB_FairPlay_Tip>

@@ -1,0 +1,15 @@
+Colony checks, event monitoring and individual client keys
+
+• Check stored nutrition, injuries, fires, hostiles and power grids with care. Verify a pawn order or construction stage. Read changed records with changes.
+• Stop tick on a delivered letter, fire, bleeding, starvation or visible hostile. Queued letters no longer appear early. Invalid speed no longer leaves a pause target behind.
+• Page through bursts of events, detect expired history and wait for new events. Inspect queue timings and shared Harmony patches.
+• New observer and player MCP profiles, expiring session keys and a local browser dashboard.
+• A one-time notice replaces the first-run question. Usage statistics and error reports default on and can be switched off separately. Reports use a session ID and omit exception messages. Local TPS recording stays off by default.
+
+Проверки колонии, наблюдение за событиями и отдельные ключи
+
+• Команда care проверяет питание, здоровье, пожары, угрозы и электросети. verify показывает результат приказа или этап строительства. changes возвращает изменившиеся записи.
+• Можно остановить tick при получении письма, пожаре, кровотечении, голодании или появлении видимого противника. Отложенные письма больше не показываются заранее. Ошибка скорости не оставляет отложенную паузу.
+• Добавлены страницы событий, сигнал о потере истории, ожидание событий и диагностика очереди и патчей Harmony.
+• Появились профили MCP для наблюдателя и игрока, временные ключи с отзывом и локальная панель в браузере.
+• При первом запуске появляется уведомление без вопроса. Статистика и отчёты включены по умолчанию и отключаются отдельно. В отчётах используется ID сессии, текст исключения удалён. Запись TPS по умолчанию выключена.

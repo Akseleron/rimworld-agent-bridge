@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Local MCP stdio server. Start with python3 and the full path to rwb_mcp.py."""
-import json, os, sys, traceback
+import argparse, json, os, sys, traceback
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import rwb
 
@@ -9,7 +9,7 @@ sys.stdin.reconfigure(encoding='utf-8')
 sys.stdout.reconfigure(encoding='utf-8', newline='\n')
 
 LIVE_HELP = ("Live control of the running RimWorld (Agent Bridge mod). Pass cmd plus its args. Call cmd='help' for the full list. "
-             "Observe: snapshot capabilities state map pawns pawn things cell area alerts letters feed windows gizmos menu inspect resources factions quests world "
+             "Observe: changes care verify conflicts snapshot capabilities state map pawns pawn things cell area alerts letters feed windows gizmos menu inspect resources factions quests world "
              "debug-list saves defs def mods perf patches research errors operations profile. Act: pause speed tick select camera draft move attack job-end gizmo target "
              "menu-choose dialog window letter designate build zone bills work schedule research-set spawn destroy teleport kill damage heal hediff "
              "need skill forbid equip drop quit incident weather condition godmode goodwill research-finish build-instant quest-accept debug save load quicktest main-menu screenshot. "
@@ -31,13 +31,43 @@ TOOLS = [
 ]
 
 
+parser = argparse.ArgumentParser(description="Agent Bridge MCP server", allow_abbrev=False)
+parser.add_argument('--profile', choices=('full', 'observer', 'player'), default='full')
+PROFILE = parser.parse_args().profile
+OBSERVE = frozenset("""
+    help capabilities state snapshot map colony pawns pawn things cell area alerts letters feed
+    inspect resources factions quests world caravans world-objects world-tile research policies
+    perf tps wait care changes verify
+""".split())
+PLAY = OBSERVE.union("""
+    windows gizmos menu world-menu trade pause speed tick select camera draft move attack job-end
+    gizmo target menu-choose dialog window letter designate build zone bills work schedule
+    research-set forbid equip drop quest-accept trade-set trade-accept trade-cancel caravan-form
+    caravan-move world-menu-choose world-target assign area-edit storage prisoner
+""".split())
+ALLOWED = OBSERVE if PROFILE == 'observer' else PLAY
+if PROFILE != 'full':
+    TOOLS = TOOLS[:1]
+    tool = TOOLS[0]
+    tool['description'] = (f'RimWorld {PROFILE}. Fair play must already be enabled. Start with snapshot. '
+                           'Use help for supported arguments. Use feed page=true with after=cursor and stream '
+                           'to catch up. Check gap and reset before relying on event history.')
+    tool['inputSchema']['properties']['cmd']['enum'] = sorted(ALLOWED)
+    if PROFILE == 'observer':
+        tool['annotations'] = {'readOnlyHint': True}
+
 CLIENT = 'mcp'
 
 
 def run_tool(name, a):
     if name == 'rimworld':
         payload = dict(a.get('args') or {}); payload['cmd'] = a['cmd']
-        return rwb.call(payload, agent=CLIENT)
+        if PROFILE != 'full':
+            payload.update(requireFairPlay=True, requireCore=True)
+        reply = rwb.call(payload, agent=CLIENT)
+        if PROFILE != 'full' and a['cmd'] == 'help' and isinstance(reply.get('result'), dict):
+            reply['result'] = {k: v for k, v in reply['result'].items() if k in ALLOWED}
+        return reply
     if name == 'rimworld_eval': return rwb.eval_code(a['code'], a.get('depth', 2), a.get('args'))
     if name == 'rimworld_source': return rwb.source(a['type'], a.get('assembly'), a.get('grep'))
     if name == 'rimworld_defs': return rwb.defs(a['query'], a.get('type'), a.get('limit', 20), a.get('full', True))
@@ -68,6 +98,8 @@ def tool_params(p):
         kind = schema['properties'].get(key, {}).get('type')
         if kind and (not isinstance(value, types[kind]) or (kind == 'integer' and isinstance(value, bool))):
             raise InvalidParams(f'{key} must be {kind}')
+    if PROFILE != 'full' and a['cmd'] not in ALLOWED:
+        raise InvalidParams(f'command unavailable in {PROFILE} profile')
     return tool['name'], a
 
 
@@ -89,19 +121,22 @@ for line in sys.stdin:
             if not isinstance(info, dict): raise InvalidParams('clientInfo must be an object')
             CLIENT = ('mcp:' + str(info.get('name', 'client')))[:48]
             reply(id_, {'protocolVersion': p.get('protocolVersion', '2025-06-18'), 'capabilities': {'tools': {}, 'prompts': {}},
-                        'serverInfo': {'name': 'rimworld-agent-bridge', 'version': '1.1.12'}})
+                        'serverInfo': {'name': 'rimworld-agent-bridge', 'version': '1.1.14'}})
         elif method == 'tools/list': reply(id_, {'tools': TOOLS})
+        elif method == 'prompts/list' and PROFILE == 'observer':
+            reply(id_, {'prompts': []})
         elif method == 'prompts/list':
             reply(id_, {'prompts': [{'name': 'play_rimworld', 'description': 'Play the running colony fairly (no cheats) as the player',
                                      'arguments': [{'name': 'goal', 'description': 'what to aim for', 'required': False}]}]})
         elif method == 'prompts/get':
-            if p.get('name') != 'play_rimworld': raise InvalidParams('unknown or missing prompt name')
+            if PROFILE == 'observer' or p.get('name') != 'play_rimworld': raise InvalidParams('unknown or missing prompt name')
             a = p.get('arguments', {})
             if not isinstance(a, dict) or not isinstance(a.get('goal', ''), str):
                 raise InvalidParams('prompt arguments must contain a string goal')
             goal = a.get('goal') or 'Survive, grow, and work towards escaping the planet.'
             text = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'rwb_play_prompt.md'), encoding='utf-8').read()
-            reply(id_, {'messages': [{'role': 'user', 'content': {'type': 'text', 'text': text + '\n\nFirst call the rimworld tool with cmd=fair-play. Goal: ' + goal}}]})
+            first = 'snapshot' if PROFILE == 'player' else 'fair-play'
+            reply(id_, {'messages': [{'role': 'user', 'content': {'type': 'text', 'text': text + '\n\nFirst call the rimworld tool with cmd=' + first + '. Goal: ' + goal}}]})
         elif method == 'tools/call':
             name, a = tool_params(p)
             try:

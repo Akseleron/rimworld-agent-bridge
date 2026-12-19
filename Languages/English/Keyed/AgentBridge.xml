@@ -33,10 +33,7 @@
   <AB_AgentLine>{0}: {1} requests, {2} errors, last {3} ({4} s ago)</AB_AgentLine>
   <AB_Section_Recent>Recent commands</AB_Section_Recent>
   <AB_Overlay>Agent {0}: {1}</AB_Overlay>
-  <AB_ConsentTitle>Agent Bridge</AB_ConsentTitle>
-  <AB_ConsentText>Agent Bridge can send anonymous usage statistics and error reports so bugs get fixed quickly. No personal data, save names or file paths are collected. You can change this at any time in Options → Mod settings → Agent Bridge.</AB_ConsentText>
-  <AB_ConsentAccept>Allow</AB_ConsentAccept>
-  <AB_ConsentDecline>Don't send</AB_ConsentDecline>
+  <AB_PrivacyNotice>Agent Bridge — Anonymous statistics and error reports are on. You can turn them off in Mod settings.</AB_PrivacyNotice>
   <AB_LastReport>Last report: {0}</AB_LastReport>
   <AB_FairPlay>Fair play (only what a player can do)</AB_FairPlay>
   <AB_FairPlay_Tip>Agents get exactly the player's abilities: no dev commands, no code or reflection, no peeking through fog of war or at hidden events, speed up to 3. Use it to let an AI play the game honestly.</AB_FairPlay_Tip>

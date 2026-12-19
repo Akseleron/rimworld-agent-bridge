@@ -28,6 +28,7 @@ namespace AgentBridge
     {
         public string Name = "", Help = "", Source = "";
         public Access Access;
+        internal bool BuiltIn;
         public Func<Args, object?> Run = null!;
     }
 
@@ -57,7 +58,7 @@ namespace AgentBridge
                     var attr = (CommandAttribute?)Attribute.GetCustomAttribute(m, typeof(CommandAttribute));
                     if (attr == null) continue;
                     var run = (Func<Args, object?>)Delegate.CreateDelegate(typeof(Func<Args, object?>), m);
-                    Add(new CommandInfo { Name = attr.Name, Help = attr.Help, Access = attr.Access, Source = "core", Run = run });
+                    Add(new CommandInfo { Name = attr.Name, Help = attr.Help, Access = attr.Access, Source = "core", BuiltIn = true, Run = run });
                 }
         }
 

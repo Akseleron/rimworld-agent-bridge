@@ -33,10 +33,7 @@
   <AB_AgentLine>{0}：{1} 次请求，{2} 个错误，最近 {3}（{4} 秒前）</AB_AgentLine>
   <AB_Section_Recent>最近的命令</AB_Section_Recent>
   <AB_Overlay>智能体 {0}：{1}</AB_Overlay>
-  <AB_ConsentTitle>Agent Bridge</AB_ConsentTitle>
-  <AB_ConsentText>Agent Bridge 可以发送匿名使用统计和错误报告，以便尽快修复错误。不会收集个人数据、存档名称或文件路径。你可以随时在 选项 → 模组设置 → Agent Bridge 中更改。</AB_ConsentText>
-  <AB_ConsentAccept>允许</AB_ConsentAccept>
-  <AB_ConsentDecline>不发送</AB_ConsentDecline>
+  <AB_PrivacyNotice>Agent Bridge — 已启用匿名统计和错误报告。可在模组设置中关闭。</AB_PrivacyNotice>
   <AB_LastReport>上次报告：{0}</AB_LastReport>
   <AB_FairPlay>公平游戏（仅限玩家能做的事）</AB_FairPlay>
   <AB_FairPlay_Tip>智能体只拥有与玩家完全相同的能力：没有开发者命令、代码或反射，不能透过战争迷雾或查看隐藏事件，速度最高 3。用于让 AI 公平地玩游戏。</AB_FairPlay_Tip>

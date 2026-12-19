@@ -33,10 +33,7 @@
   <AB_AgentLine>{0}: {1} αιτήματα, {2} σφάλματα, τελευταία {3} (πριν {4} δ)</AB_AgentLine>
   <AB_Section_Recent>Πρόσφατες εντολές</AB_Section_Recent>
   <AB_Overlay>Πράκτορας {0}: {1}</AB_Overlay>
-  <AB_ConsentTitle>Agent Bridge</AB_ConsentTitle>
-  <AB_ConsentText>Το Agent Bridge μπορεί να στέλνει ανώνυμα στατιστικά χρήσης και αναφορές σφαλμάτων ώστε τα σφάλματα να διορθώνονται γρήγορα. Δεν συλλέγονται προσωπικά δεδομένα, ονόματα αποθηκεύσεων ή διαδρομές αρχείων. Μπορείς να το αλλάξεις οποιαδήποτε στιγμή από Επιλογές → Ρυθμίσεις mod → Agent Bridge.</AB_ConsentText>
-  <AB_ConsentAccept>Να επιτρέπεται</AB_ConsentAccept>
-  <AB_ConsentDecline>Να μη στέλνεται</AB_ConsentDecline>
+  <AB_PrivacyNotice>Agent Bridge — Τα ανώνυμα στατιστικά και οι αναφορές σφαλμάτων είναι ενεργά. Μπορείτε να τα απενεργοποιήσετε στις ρυθμίσεις του mod.</AB_PrivacyNotice>
   <AB_LastReport>Τελευταία αναφορά: {0}</AB_LastReport>
   <AB_FairPlay>Τίμιο παιχνίδι (μόνο ό,τι μπορεί ο παίκτης)</AB_FairPlay>
   <AB_FairPlay_Tip>Οι πράκτορες έχουν ακριβώς τις δυνατότητες του παίκτη: χωρίς εντολές προγραμματιστή, κώδικα ή αντανάκλαση, χωρίς ματιές μέσα από την ομίχλη του πολέμου ή σε κρυφά συμβάντα, ταχύτητα έως 3. Για να παίζει μια ΤΝ τίμια.</AB_FairPlay_Tip>

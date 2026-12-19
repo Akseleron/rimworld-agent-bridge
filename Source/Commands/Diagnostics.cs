@@ -6,6 +6,27 @@ namespace AgentBridge
 {
     internal static class Diagnostics
     {
+        [Command("client-key", Access.Act, "session keys {action: issue|list|revoke,profile?: observer|player,minutes=60,id?}")]
+        private static object Key(Args a)
+        {
+            switch (a.Str("action"))
+            {
+                case "list": return ClientKeys.Active().Select(g => new { id = g.Id, profile = g.Profile, expires = g.Expires.ToString("O") }).ToArray();
+                case "revoke": return new { revoked = ClientKeys.Revoke(a.Need("id")) };
+                case "issue":
+                    var (token, grant) = ClientKeys.Issue(a.Str("profile") ?? "observer", a.Int("minutes", 60));
+                    return new { token, id = grant.Id, profile = grant.Profile, expires = grant.Expires.ToString("O"), port = Bridge.Port };
+                default: throw new CommandError("action must be issue, list or revoke");
+            }
+        }
+
+        [Command("conflicts", Access.Inspect, "multi-owner Harmony methods {filter?,limit=30} including patch assemblies and packages, not proof of a conflict")]
+        private static object Conflicts(Args a)
+        {
+            if (!Bridge.HarmonyActive) throw new CommandError("Harmony required");
+            return HarmonyPatches.Overlap(a.Str("filter"), Math.Clamp(a.Int("limit", 30), 1, 200));
+        }
+
         [Command("errors", Access.Inspect, "grouped warnings/errors since bridge startup {after?=0,limit?=30}; bounded, sanitized, counts are lifetime per retained group")]
         private static object Errors(Args a)
         {

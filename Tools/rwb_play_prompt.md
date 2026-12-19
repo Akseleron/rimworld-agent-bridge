@@ -10,7 +10,10 @@ How the game reacts:
   Advance in chunks (300–5000) and re-check.
 - `tick` stops early with stop=blocked-by-window when a dialog needs you: read it with `windows`/`dialog`, answer
   with `dialog index=…` or `window button=A|B`. Letters (`letters`) may also need answers (open them with `letter`).
-- Start each round with `snapshot` (add after=<last feed seq> to get only new events). `colony` shows progress.
+- Start each round with `snapshot`. For bursts of events use `feed page=true after=<seq> limit=10`.
+  Continue with the returned cursor as after and the same stream while hasMore is true. Refresh on gap or reset.
+  If capabilities.stopOnLetter is true, use tick with stopOnLetter=true and read letters when stop=letter.
+  `colony` shows progress.
 - Things are addressed by ThingID (Human123), cells by x,z. `area x z radius` gives a text map (north row first).
 - Orders: draft, move and attack (direct move and attack commands require drafted pawns), equip, gizmos+gizmo (use the language-independent key), menu+menu-choose (available
   right-click order: rescue, haul, trade, capture, prioritize), designate (Mine, PlantsCut, Deconstruct, Hunt…),

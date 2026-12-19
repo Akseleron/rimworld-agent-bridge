@@ -33,10 +33,7 @@
   <AB_AgentLine>{0}：{1} 次請求，{2} 個錯誤，最近 {3}（{4} 秒前）</AB_AgentLine>
   <AB_Section_Recent>最近的指令</AB_Section_Recent>
   <AB_Overlay>代理 {0}：{1}</AB_Overlay>
-  <AB_ConsentTitle>Agent Bridge</AB_ConsentTitle>
-  <AB_ConsentText>Agent Bridge 可以傳送匿名使用統計與錯誤回報，以便盡快修正錯誤。不會收集個人資料、存檔名稱或檔案路徑。你可以隨時在 選項 → 模組設定 → Agent Bridge 中變更。</AB_ConsentText>
-  <AB_ConsentAccept>允許</AB_ConsentAccept>
-  <AB_ConsentDecline>不傳送</AB_ConsentDecline>
+  <AB_PrivacyNotice>Agent Bridge — 已啟用匿名統計與錯誤回報。可在模組設定中關閉。</AB_PrivacyNotice>
   <AB_LastReport>上次回報：{0}</AB_LastReport>
   <AB_FairPlay>公平遊戲（僅限玩家能做的事）</AB_FairPlay>
   <AB_FairPlay_Tip>代理只擁有與玩家完全相同的能力：沒有開發者指令、程式碼或反射，不能透過戰爭迷霧或查看隱藏事件，速度最高 3。用於讓 AI 公平地玩遊戲。</AB_FairPlay_Tip>

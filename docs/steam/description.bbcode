@@ -17,12 +17,16 @@
 [*]Run [b]python rwb.py state[/b] on Windows or [b]python3 rwb.py state[/b] on Linux or macOS. This also works at the main menu. Load a colony and replace [b]state[/b] with [b]snapshot[/b] for a colony report.
 [*]For an AI assistant, add [b]rwb_mcp.py[/b] as a local stdio server in your MCP client. Use Python as the command and the full script path as its argument. Reconnect the client.
 [/olist]
-[b]Access[/b] · The bridge listens on 127.0.0.1. Keep the token private. Use trusted clients only. Power commands can execute C# in the game. A cloud client may send your game data to its provider. Anonymous statistics and error reports require your answer. Local TPS recording starts off.
+[b]Access[/b] · The bridge listens on 127.0.0.1. Keep the token private. Use trusted clients only. Power commands can execute C# in the game. A cloud client may send your game data to its provider. Anonymous statistics and error reports are on by default. You can disable each in Mod settings. Local TPS recording starts off.
 
-[h2]1.1.12 · Fixes[/h2]
-Turrets use their own targeting orders. A broken mod button no longer discards earlier commands. Policy checks run across the whole group first. Invalid blueprints, missing implant sites and colony queries at the main menu now return useful errors.
+[h2]1.1.14 · Clean shutdown[/h2]
+On normal exit, the bridge removes its connection file so tools stop trying to reach a closed game. If another instance has replaced the file, it keeps its connection.
 
-[url=https://github.com/Akseleron/rimworld-agent-bridge/blob/main/docs/PLAYING.md]Playing guide[/url]  ·  [url=https://github.com/Akseleron/rimworld-agent-bridge/blob/main/docs/PROTOCOL.md]API[/url]  ·  [url=https://github.com/Akseleron/rimworld-agent-bridge/releases/tag/v1.1.12]Release notes[/url]
+[h2]1.1.13 · Colony watch[/h2]
+Run [b]python rwb.py care[/b] for food, injuries, fires and power. With Fair play enabled, run [b]python rwb_dashboard.py[/b] and open the local link it prints. The observer profile can follow the colony without issuing orders. New session keys can expire or be revoked individually.
+The event feed now reports gaps. Letters arrive when the player sees them. Tick runs can stop on fire, bleeding, starvation, hostiles or a new letter.
+
+[url=https://github.com/Akseleron/rimworld-agent-bridge/blob/main/docs/PLAYING.md]Playing guide[/url]  ·  [url=https://github.com/Akseleron/rimworld-agent-bridge/blob/main/docs/PROTOCOL.md]API[/url]  ·  [url=https://github.com/Akseleron/rimworld-agent-bridge/blob/main/CHANGELOG.md]Changelog[/url]
 
 [hr][/hr]
 [h1]Agent Bridge · Руководство на русском[/h1]
@@ -42,9 +46,13 @@ Turrets use their own targeting orders. A broken mod button no longer discards e
 [*]В Windows выполните [b]python rwb.py state[/b], в Linux или macOS — [b]python3 rwb.py state[/b]. Команда работает даже в главном меню. Загрузите колонию и замените [b]state[/b] на [b]snapshot[/b] для сводки.
 [*]Для ИИ-помощника добавьте [b]rwb_mcp.py[/b] в MCP-клиент как локальный сервер stdio. Команда запуска — Python, аргумент — полный путь к скрипту. Переподключите клиент.
 [/olist]
-[b]Доступ[/b] · Мост слушает 127.0.0.1. Храните токен в секрете. Разрешайте выполнение C# только доверенным инструментам. Облачный клиент может передавать сведения о колонии своему провайдеру. Для отправки анонимной статистики и отчётов об ошибках нужно ваше согласие. Локальная запись TPS по умолчанию выключена.
+[b]Доступ[/b] · Мост слушает 127.0.0.1. Храните токен в секрете. Разрешайте выполнение C# только доверенным инструментам. Облачный клиент может передавать сведения о колонии своему провайдеру. Анонимная статистика и отчёты об ошибках включены по умолчанию. Каждую функцию можно отключить в настройках мода. Локальная запись TPS по умолчанию выключена.
 
-[h2]1.1.12 · Исправления[/h2]
-Турели получают штатный приказ наведения. При сбое кнопки стороннего мода сохраняются уже полученные команды. Политики проверяются для всей группы до применения. Появились понятные ошибки для объектов без чертежа, имплантов без указанной части тела и запросов о колонии в главном меню.
+[h2]1.1.14 · Выход из игры[/h2]
+При штатном выходе мост удаляет свой файл подключения. Клиенты больше не пытаются связаться с закрытой игрой. Если файл уже обновила другая копия игры, он останется на месте.
+
+[h2]1.1.13 · Наблюдение за колонией[/h2]
+Команда [b]python rwb.py care[/b] проверяет запасы еды, ранения, пожары и электросети. Включите честную игру, выполните [b]python rwb_dashboard.py[/b] и откройте локальную ссылку. Наблюдатель не отдаёт приказов. Для каждого клиента можно выдать временный ключ и отозвать его отдельно.
+Лента предупреждает о пропусках. Письма появляются при доставке. Продвижение времени можно остановить при пожаре, кровотечении, голодании, появлении противника или письме.
 
 [url=https://github.com/Akseleron/rimworld-agent-bridge/blob/main/docs/PLAYING.ru.md]Как играть с агентом[/url]  ·  [url=https://github.com/Akseleron/rimworld-agent-bridge/blob/main/docs/PROTOCOL.ru.md]Описание API[/url]  ·  [url=https://github.com/Akseleron/rimworld-agent-bridge/blob/main/CHANGELOG.ru.md]Что изменилось[/url]  ·  [url=https://github.com/Akseleron/rimworld-agent-bridge/issues]Сообщить об ошибке[/url]

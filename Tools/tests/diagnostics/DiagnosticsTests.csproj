@@ -1,6 +1,12 @@
 <Project Sdk="Microsoft.NET.Sdk">
 <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework><Nullable>enable</Nullable></PropertyGroup>
 <ItemGroup>
+<Compile Include="../../../Source/Core/DescriptorFile.cs" Link="DescriptorFile.cs" />
+<Compile Include="../../../Source/Core/ClientKeys.cs" Link="ClientKeys.cs" />
+<Compile Include="../../../Source/Core/ChangeSet.cs" Link="ChangeSet.cs" />
+<Compile Include="../../../Source/Core/RequestTiming.cs" Link="RequestTiming.cs" />
+<Compile Include="../../../Source/Telemetry/ReportPolicy.cs" Link="ReportPolicy.cs" />
+<Compile Include="../../../Source/Core/FeedBuffer.cs" Link="FeedBuffer.cs" />
 <Compile Include="../../../Source/Core/ErrorSummary.cs" Link="ErrorSummary.cs" />
 <Compile Include="../../../Source/Core/Operations.cs" Link="Operations.cs" />
 </ItemGroup>

@@ -1,6 +1,7 @@
 """Shared preflight for destructive live tests. Importing this module never contacts the game."""
 from contextlib import contextmanager
 import sys
+import time
 
 import rwb
 
@@ -71,11 +72,25 @@ def test_colony(use_current, *, smoke=False, scenario=None):
         expected_map = started.get('map')
         if type(expected_map) is not int:
             raise SystemExit('the bridge did not confirm the test map')
+        # Окно мода может заблокировать тест, оставив новую колонию на полной скорости.
+        current = checked('state')
+        if current.get('programState') != 'Playing' or current.get('map') != expected_map:
+            raise SystemExit('the generated colony is no longer active')
+        pause(smoke)
+        # Уведомление о достижении само исчезает. Диалоги тест не подтверждает.
+        deadline = time.monotonic() + 45
+        while (current.get('windows') == ['AchievementNotification'] and not current.get('forcePause')
+               and time.monotonic() < deadline):
+            time.sleep(0.5)
+            current = checked('state')
+            if current.get('map') != expected_map or current.get('speed') != 'Paused':
+                raise SystemExit('test map or speed changed during notification')
     if ready_state(True)['map'] != expected_map:
         raise SystemExit('the active map changed before the test started')
     if not smoke and check_settings(False).get('fairPlay') is not True:
         raise SystemExit('fair play is off')
-    pause(smoke)
+    if use_current:
+        pause(smoke)
     try:
         yield
     finally:

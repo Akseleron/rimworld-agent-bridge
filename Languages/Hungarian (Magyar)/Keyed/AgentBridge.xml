@@ -33,10 +33,7 @@
   <AB_AgentLine>{0}: {1} kérés, {2} hiba, utolsó {3} ({4} mp-e)</AB_AgentLine>
   <AB_Section_Recent>Legutóbbi parancsok</AB_Section_Recent>
   <AB_Overlay>Ügynök {0}: {1}</AB_Overlay>
-  <AB_ConsentTitle>Agent Bridge</AB_ConsentTitle>
-  <AB_ConsentText>Az Agent Bridge névtelen használati statisztikát és hibajelentéseket küldhet, hogy a hibák gyorsan javuljanak. Személyes adatokat, mentésneveket vagy fájlútvonalakat nem gyűjt. Ezt bármikor megváltoztathatod: Beállítások → Mod beállítások → Agent Bridge.</AB_ConsentText>
-  <AB_ConsentAccept>Engedélyezés</AB_ConsentAccept>
-  <AB_ConsentDecline>Ne küldjön</AB_ConsentDecline>
+  <AB_PrivacyNotice>Agent Bridge — A névtelen statisztikák és hibajelentések be vannak kapcsolva. A mod beállításaiban kikapcsolhatók.</AB_PrivacyNotice>
   <AB_LastReport>Utolsó jelentés: {0}</AB_LastReport>
   <AB_FairPlay>Tisztességes játék (csak amit a játékos is megtehet)</AB_FairPlay>
   <AB_FairPlay_Tip>Az ügynökök pontosan a játékos képességeit kapják: nincsenek fejlesztői parancsok, kód vagy reflexió, nincs bepillantás a háború ködén át vagy a rejtett eseményekbe, sebesség legfeljebb 3. Hogy az MI tisztességesen játsszon.</AB_FairPlay_Tip>

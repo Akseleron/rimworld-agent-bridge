@@ -1,4 +1,7 @@
 using System;
+using System.IO;
+using System.Diagnostics;
+using System.Collections.Generic;
 using System.Text.Json;
 using System.Threading.Tasks;
 using AgentBridge;
@@ -8,8 +11,148 @@ static class Tests
     static int passed;
     static void Check(bool ok, string message) { if (!ok) throw new Exception(message); passed++; }
     static JsonElement Snapshot(object value) => JsonSerializer.SerializeToElement(value);
-    static void Main()
+    static void TestFeed()
     {
+        var options = new JsonSerializerOptions { IncludeFields = true };
+        JsonElement Page(long after, int limit, string? stream = null, string? kind = null) =>
+            JsonSerializer.SerializeToElement(new Feed.Reader(after, kind, limit, stream).Poll(true, false), options);
+        var watch = new Feed.Reader(0, null, 2, null);
+        Check(watch.Poll(true, true) == null, "waiting on empty feed");
+        Feed.Append("log", "", "private", false, 1);
+        Feed.Append("death", "", "private", true, 2);
+        Feed.Append("incident", "", "private", false, 3);
+        Check(watch.Poll(true, true) == null, "hidden events never wake reader");
+        Check(watch.Poll(true, true) == null, "empty repeated poll");
+        Feed.Append("letter", "", "delivered", false, 4);
+        Feed.Append("letter", "", "private", true, 5);
+        var delivered = Snapshot(watch.Poll(true, true)!);
+        Check(delivered.GetProperty("cursor").GetInt64() == 5 && !delivered.GetProperty("timedOut").GetBoolean(), "long poll delivery");
+        Check(Snapshot(watch.Poll(true, true, true)!).GetProperty("timedOut").GetBoolean(), "idle timeout");
+        Check(Feed.LastLetter == 4, "only visible letters trigger a stop");
+        for (int i = 0; i < 249; i++) Feed.Append("message", "", i.ToString(), false, i);
+        var page = Page(0, 200);
+        string stream = page.GetProperty("stream").GetString()!;
+        Check(page.GetProperty("hasMore").GetBoolean() && !page.ToString().Contains("private"), "visibility before paging");
+        Check(page.GetProperty("items")[0].GetProperty("seq").GetInt64() == 4, "oldest visible first");
+        long cursor = page.GetProperty("cursor").GetInt64();
+        Check(cursor == 204, "cursor keeps unread events");
+        var rest = Page(cursor, 200, stream);
+        Check(!rest.GetProperty("hasMore").GetBoolean() && rest.GetProperty("items").GetArrayLength() == 50, "complete burst");
+        Check(rest.GetProperty("items")[0].GetProperty("seq").GetInt64() == 205, "no overlap");
+        var tail = JsonSerializer.SerializeToElement(Feed.Since(0, null, 2, true), options);
+        Check(tail.GetProperty("items")[0].GetProperty("seq").GetInt64() == 253, "legacy latest first page");
+        Check(Page(4, 1, stream, "letter").GetProperty("cursor").GetInt64() == Feed.Last, "empty filtered page");
+        Check(Page(100, 1, "other").GetProperty("reset").GetBoolean(), "stream changed");
+        Check(Page(999, 1).GetProperty("reset").GetBoolean(), "future cursor");
+        long pos = 0;
+        Check(Feed.FindNext(ref pos, "death", null, true) == null && pos == Feed.Last, "skip hidden death");
+        Feed.Append("message", "", "new", false, 255);
+        Check(Feed.FindNext(ref pos, "message", new("new"), true)?.seq == 255, "incremental wait");
+        Parallel.For(0, 2000, i => Feed.Append("message", "", "concurrent", false, i));
+        Check(Snapshot(new Feed.Reader(0, "letter", 1, stream).Poll(true, true)!).GetProperty("gap").GetBoolean(), "gap wakes waiting reader");
+        Check(Page(254, 1).GetProperty("gap").GetBoolean(), "overflow");
+        Check(!Page(255, 1).GetProperty("gap").GetBoolean(), "exact retention boundary");
+        var retained = Page(255, 2000).GetProperty("items");
+        Check(retained.GetArrayLength() == 2000 && retained[1999].GetProperty("seq").GetInt64() == 2255, "concurrent writes");
+    }
+
+    static void TestReports()
+    {
+        TimeSpan first = TimeSpan.FromSeconds(2), later = TimeSpan.FromHours(1);
+        Check(!ReportPolicy.Due(false, false, true, later, null), "opt out");
+        Check(ReportPolicy.Due(true, true, true, first, null), "first session error");
+        Check(ReportPolicy.Due(false, true, true, first, null), "crash reports alone");
+        Check(!ReportPolicy.Due(false, true, false, later, null), "no empty crash reports");
+        Check(!ReportPolicy.Due(true, false, true, first, null), "disabled crash reports");
+        Check(!ReportPolicy.Due(true, true, true, later, TimeSpan.FromMinutes(9)), "receiver cooldown");
+        Check(ReportPolicy.Due(true, true, true, later, TimeSpan.FromMinutes(10)), "retry after cooldown");
+        Check(ReportPolicy.Due(true, false, false, TimeSpan.FromMinutes(30), null), "periodic usage");
+        try { throw new InvalidOperationException("private colony /home/person/save.rws"); }
+        catch (Exception e)
+        {
+            string trace = ReportPolicy.Trace(e);
+            Check(trace.Contains("TestReports") && trace.Contains("InvalidOperationException"), "trace useful");
+            Check(!trace.Contains("private colony") && !trace.Contains("/home/") && !trace.Contains(".cs:"), "no message or path");
+        }
+    }
+
+    static void TestWatch()
+    {
+        var (token, grant) = ClientKeys.Issue("observer", 1);
+        Check(ClientKeys.Resolve(token) == grant && ClientKeys.Resolve("unknown") == null, "key resolution");
+        Check(ClientKeys.Allows(grant, "care") && !ClientKeys.Allows(grant, "tick"), "observer restriction");
+        var player = ClientKeys.Issue("player", 1).grant;
+        Check(ClientKeys.Allows(player, "draft"), "player orders");
+        foreach (string cmd in new[] { "exec", "telemetry", "batch", "quit", "load", "client-key", "custom" })
+            Check(!ClientKeys.Allows(player, cmd), "restricted command " + cmd);
+        Check(ClientKeys.Revoke(grant.Id) && !ClientKeys.Valid(grant) && ClientKeys.Valid(player), "individual revocation");
+        ClientKeys.Clear();
+        Check(!ClientKeys.Valid(player), "restart clears all keys");
+        var rows = new Dictionary<string, object> { ["a"] = 1, ["b"] = 2 };
+        JsonElement Read(string id, Dictionary<string, object?>? cursor) =>
+            Snapshot(ChangeSet.Compare(rows, id, cursor, x => x.ToString()!));
+        var first = Read("map", null);
+        var hashes = new Dictionary<string, object?>();
+        foreach (var h in first.GetProperty("cursor").GetProperty("hashes").EnumerateObject())
+            hashes[h.Name] = h.Value.GetString();
+        var prior = new Dictionary<string, object?> { ["context"] = "map", ["hashes"] = hashes };
+        Check(Read("map", prior).GetProperty("changed").GetRawText() == "{}", "empty delta");
+        rows.Remove("a"); rows["b"] = 3;
+        var next = Read("map", prior);
+        Check(next.GetProperty("removed")[0].GetString() == "a" && next.GetProperty("changed").GetProperty("b").GetInt32() == 3, "delta update and removal");
+        Check(Read("other", prior).GetProperty("reset").GetBoolean(), "map change");
+    }
+
+    static void TestDescriptor()
+    {
+        var dir = Directory.CreateTempSubdirectory("agentbridge-descriptor-");
+        try
+        {
+            string path = Path.Combine(dir.FullName, "descriptor.json");
+            DescriptorFile.Write(path, "old");
+            if (!OperatingSystem.IsWindows())
+                Check(File.GetUnixFileMode(path) == (UnixFileMode.UserRead | UnixFileMode.UserWrite), "private descriptor");
+            File.WriteAllText(path, "new");
+            DescriptorFile.RemoveOwned();
+            Check(File.ReadAllText(path) == "new", "keep another process descriptor");
+            DescriptorFile.Write(path, "mine");
+            DescriptorFile.RemoveOwned();
+            DescriptorFile.RemoveOwned();
+            Check(!File.Exists(path), "normal and repeated shutdown");
+            var start = new ProcessStartInfo(Environment.ProcessPath!) { UseShellExecute = false };
+            if (Path.GetFileNameWithoutExtension(Environment.ProcessPath) == "dotnet")
+                start.ArgumentList.Add(typeof(Tests).Assembly.Location);
+            start.ArgumentList.Add("--descriptor-child");
+            start.ArgumentList.Add(path);
+            using var child = Process.Start(start)!;
+            Check(child.WaitForExit(15000) && child.ExitCode == 0, "descriptor child completion");
+            Check(!File.Exists(path), "process exit fallback");
+        }
+        finally { dir.Delete(true); }
+    }
+
+    static void Main(string[] args)
+    {
+        if (args is ["--descriptor-child", var path])
+        {
+            DescriptorFile.Write(path, "child");
+            Check(File.ReadAllText(path) == "child", "child published");
+            return;
+        }
+        TestDescriptor();
+        long second = System.Diagnostics.Stopwatch.Frequency;
+        var time = RequestTiming.Measure(1, second+1, second*2+1, second*5+1, second*6+1);
+        Check(time.TotalMs == 6000 && time.PendingMs == 3000 && time.QueueMs == 1000, "separate dispatch and pending");
+        Check(RequestTiming.Measure(1, 0, 0, second+1, second+1).DispatchMs == 0, "never dispatched");
+        var series = new RequestTiming[20];
+        for (int i = 0; i < series.Length; i++) series[i] = new(20-i, 1, 0, 1);
+        var stats = Snapshot(RequestTiming.Summary(series, 3, 1));
+        Check(stats.GetProperty("queueMs").GetProperty("p95").GetDouble() == 19, "nearest rank p95");
+        Check(stats.GetProperty("totalMs").GetProperty("p50").GetDouble() == 12, "median across totals");
+        Check(Snapshot(RequestTiming.Summary(Array.Empty<RequestTiming>(), 0, 0)).GetProperty("samples").GetInt32() == 0, "empty stats");
+        TestReports();
+        TestWatch();
+        TestFeed();
         Parallel.For(0, 1000, i => ErrorSummary.Add("Error", "identical error\n at Mod.Type.Method()"));
         var summary = Snapshot(ErrorSummary.Read(0, 10));
         Check(summary.GetProperty("groups").GetArrayLength() == 1, "identical messages must have a single group");

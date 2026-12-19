@@ -33,10 +33,7 @@
   <AB_AgentLine>{0}: {1} Anfragen, {2} Fehler, zuletzt {3} (vor {4} s)</AB_AgentLine>
   <AB_Section_Recent>Letzte Befehle</AB_Section_Recent>
   <AB_Overlay>Agent {0}: {1}</AB_Overlay>
-  <AB_ConsentTitle>Agent Bridge</AB_ConsentTitle>
-  <AB_ConsentText>Agent Bridge kann anonyme Nutzungsstatistiken und Fehlerberichte senden, damit Fehler schnell behoben werden. Es werden keine persönlichen Daten, Spielstandnamen oder Dateipfade erfasst. Du kannst das jederzeit unter Optionen → Mod-Einstellungen → Agent Bridge ändern.</AB_ConsentText>
-  <AB_ConsentAccept>Erlauben</AB_ConsentAccept>
-  <AB_ConsentDecline>Nicht senden</AB_ConsentDecline>
+  <AB_PrivacyNotice>Agent Bridge — Anonyme Statistiken und Fehlerberichte sind aktiv. Du kannst sie in den Mod-Einstellungen ausschalten.</AB_PrivacyNotice>
   <AB_LastReport>Letzter Bericht: {0}</AB_LastReport>
   <AB_FairPlay>Faires Spiel (nur was ein Spieler kann)</AB_FairPlay>
   <AB_FairPlay_Tip>Agenten erhalten genau die Fähigkeiten des Spielers: keine Entwicklerbefehle, kein Code und keine Reflection, kein Blick durch den Nebel des Krieges oder auf versteckte Ereignisse, Geschwindigkeit bis 3. Damit eine KI ehrlich spielt.</AB_FairPlay_Tip>

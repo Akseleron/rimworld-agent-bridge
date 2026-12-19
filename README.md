@@ -2,7 +2,7 @@
 
 **English** · [Русский](README.ru.md)
 
-[Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3828798135) · [Download 1.1.12](https://github.com/Akseleron/rimworld-agent-bridge/releases/tag/v1.1.12) · [Release notes](CHANGELOG.md)
+[Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3828798135) · [Download 1.1.14](https://github.com/Akseleron/rimworld-agent-bridge/releases/tag/v1.1.14) · [Release notes](CHANGELOG.md)
 
 Agent Bridge connects a running RimWorld 1.7 game to an MCP client, a Python script or any tool that speaks HTTP.
 Ask an assistant to check winter supplies, list injured colonists and inspect unfinished bills. Or use a script to
@@ -55,7 +55,12 @@ Connection details are written to a descriptor readable only by you:
 ## Use from agents
 
 **MCP** — add a local stdio server named `rimworld`. Use `python3` (Windows: `python`) as the command
-and pass the absolute path to `Tools/rwb_mcp.py` as one argument. Reconnect your client.
+and pass the absolute path to `Tools/rwb_mcp.py` as the first argument. Reconnect your client.
+
+For a colony advisor, append `--profile observer` as two arguments. For orders in a running colony,
+use `--profile player`. Both require Fair play to be enabled in the game and only expose the
+`rimworld` tool. With no profile, the original five tools remain available.
+See [profiles and events](docs/PROTOCOL.md#events).
 A Workshop installation lives in `steamapps/workshop/content/294100/3828798135`.
 The Tools button in settings opens the right folder for the active installation.
 The optional `eval` command requires the .NET 10 SDK and `source` uses `ilspycmd`.
@@ -76,9 +81,16 @@ Options → Mod settings → Agent Bridge: enable/disable the server, port, read
 commands (eval/reflection), require game Dev mode for both (default on), on-screen indicator, connected agents, recent
 commands, copy MCP command, regenerate token (disconnects everyone), statistics/error reports, bug report.
 
+## Colony monitor
+
+With a colony open, run `python3 Tools/rwb.py care` for food, injuries, threats and power.
+Enable Fair play and start `python3 Tools/rwb_dashboard.py`. Open the private local address it prints.
+The page refreshes every five seconds while open. Stop the server with Ctrl+C.
+See [monitoring, orders and client keys](docs/PROTOCOL.md#colony-monitoring).
+
 ## Privacy
 
-Anonymous statistics and error reports are on by default and sent only after consent. You can turn them off
+Anonymous statistics and error reports are on by default. A one-time notice appears without pausing the game. You can turn them off
 at any time. See [PRIVACY.md](PRIVACY.md) for exactly what is collected. "Report a bug" opens a prefilled GitHub issue.
 
 ## Building

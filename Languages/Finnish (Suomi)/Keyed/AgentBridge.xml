@@ -33,10 +33,7 @@
   <AB_AgentLine>{0}: {1} pyyntöä, {2} virhettä, viimeisin {3} ({4} s sitten)</AB_AgentLine>
   <AB_Section_Recent>Viimeisimmät komennot</AB_Section_Recent>
   <AB_Overlay>Agentti {0}: {1}</AB_Overlay>
-  <AB_ConsentTitle>Agent Bridge</AB_ConsentTitle>
-  <AB_ConsentText>Agent Bridge voi lähettää nimettömiä käyttötilastoja ja virheraportteja, jotta viat korjataan nopeasti. Henkilötietoja, tallennusten nimiä tai tiedostopolkuja ei kerätä. Voit muuttaa tätä milloin tahansa: Asetukset → Modien asetukset → Agent Bridge.</AB_ConsentText>
-  <AB_ConsentAccept>Salli</AB_ConsentAccept>
-  <AB_ConsentDecline>Älä lähetä</AB_ConsentDecline>
+  <AB_PrivacyNotice>Agent Bridge — Nimettömät tilastot ja virheraportit ovat käytössä. Voit poistaa ne käytöstä modin asetuksissa.</AB_PrivacyNotice>
   <AB_LastReport>Viimeisin raportti: {0}</AB_LastReport>
   <AB_FairPlay>Reilu peli (vain mitä pelaaja voi tehdä)</AB_FairPlay>
   <AB_FairPlay_Tip>Agentit saavat täsmälleen pelaajan kyvyt: ei kehittäjäkomentoja, koodia tai reflektiota, ei kurkistelua sodan sumun läpi tai piilotettuihin tapahtumiin, nopeus enintään 3. Jotta tekoäly pelaa rehellisesti.</AB_FairPlay_Tip>

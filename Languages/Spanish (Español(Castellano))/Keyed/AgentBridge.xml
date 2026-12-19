@@ -33,10 +33,7 @@
   <AB_AgentLine>{0}: {1} solicitudes, {2} errores, último {3} (hace {4} s)</AB_AgentLine>
   <AB_Section_Recent>Comandos recientes</AB_Section_Recent>
   <AB_Overlay>Agente {0}: {1}</AB_Overlay>
-  <AB_ConsentTitle>Agent Bridge</AB_ConsentTitle>
-  <AB_ConsentText>Agent Bridge puede enviar estadísticas de uso e informes de errores anónimos para corregir fallos rápidamente. No se recogen datos personales, nombres de partidas ni rutas de archivos. Puedes cambiarlo cuando quieras en Opciones → Ajustes de mods → Agent Bridge.</AB_ConsentText>
-  <AB_ConsentAccept>Permitir</AB_ConsentAccept>
-  <AB_ConsentDecline>No enviar</AB_ConsentDecline>
+  <AB_PrivacyNotice>Agent Bridge — Las estadísticas anónimas y los informes de errores están activados. Puedes desactivarlos en los ajustes del mod.</AB_PrivacyNotice>
   <AB_LastReport>Último informe: {0}</AB_LastReport>
   <AB_FairPlay>Juego limpio (solo lo que puede hacer un jugador)</AB_FairPlay>
   <AB_FairPlay_Tip>Los agentes tienen exactamente las capacidades del jugador: sin comandos de desarrollo, código ni reflexión, sin mirar a través de la niebla de guerra ni eventos ocultos, velocidad hasta 3. Para que una IA juegue honestamente.</AB_FairPlay_Tip>

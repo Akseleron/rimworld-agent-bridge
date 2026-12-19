@@ -25,7 +25,11 @@ namespace AgentBridge
         private static readonly object gate = new object();
         private static readonly Dictionary<string, int[]> commands = new Dictionary<string, int[]>();
         private static readonly Dictionary<string, ErrorInfo> errors = new Dictionary<string, ErrorInfo>();
-        private static DateTime sessionStart = DateTime.UtcNow, lastSent = DateTime.UtcNow;
+        private static readonly string sessionId = Guid.NewGuid().ToString("N");
+        private static DateTime sessionStart = DateTime.UtcNow;
+        private static DateTime? lastSent;
+        private static volatile bool posting;
+        private static int usageEpoch, errorEpoch;
         /// <summary>Result of the last delivery attempt ("200 at 12:00:01", "error: …"); shown in settings.</summary>
         public static volatile string? LastStatus;
 
@@ -33,7 +37,8 @@ namespace AgentBridge
 
         public static void SessionStart()
         {
-            sessionStart = lastSent = DateTime.UtcNow;
+            sessionStart = DateTime.UtcNow;
+            lastSent = null;
             Application.quitting += () => Send(true);
         }
 
@@ -43,21 +48,62 @@ namespace AgentBridge
             lock (gate)
             {
                 // Only registered names are counted; arbitrary strings from clients never leave the machine.
-                if (!Registry.Commands.ContainsKey(cmd)) cmd = "<unknown>";
+                cmd = Registry.Commands.TryGetValue(cmd, out var command) && command.BuiltIn ? command.Name : "<other>";
                 if (!commands.TryGetValue(cmd, out var c)) commands[cmd] = c = new int[2];
                 c[ok ? 0 : 1]++;
             }
-            if ((DateTime.UtcNow - lastSent).TotalMinutes > 30) Send(false);
+        }
+
+        internal static void SettingsChanged()
+        {
+            lock (gate)
+            {
+                if (!Bridge.Settings.telemetry) { commands.Clear(); usageEpoch++; }
+                if (!Bridge.Settings.crashReports) { errors.Clear(); errorEpoch++; }
+            }
+        }
+
+        internal static void Pump()
+        {
+            var s = Bridge.Settings;
+            if (posting || !(s.telemetry || s.crashReports)) return;
+            if (!s.privacyNoticeShown && !LongEventHandler.AnyEventNowOrWaiting &&
+                (Current.ProgramState == ProgramState.Entry || Current.ProgramState == ProgramState.Playing) &&
+                Find.WindowStack != null && HasEndpoint)
+            {
+                s.privacyNoticeShown = true;
+                if (s.telemetry && s.crashReports)
+                    Messages.Message("AB_PrivacyNotice".Translate(), MessageTypeDefOf.SilentInput, historical: false);
+                try { s.Write(); }
+                catch (Exception e) { Log.Warning("[AgentBridge] Privacy notice: " + e.GetType().Name); }
+            }
+            var now = DateTime.UtcNow;
+            bool pending;
+            lock (gate) pending = errors.Count > 0;
+            if (ReportPolicy.Due(s.telemetry, s.crashReports, pending, now - sessionStart, now - lastSent))
+                Send(false);
         }
 
         public static void ReportException(string cmd, Exception e)
         {
             if (!Bridge.Settings.crashReports) return;
-            string trace = Sanitize(e.GetType().FullName + ": " + e.Message + "\n" + string.Join("\n", (e.StackTrace ?? "").Split('\n').Take(12).ToArray()));
-            string signature = Hash(e.GetType().FullName + string.Join("|", (e.StackTrace ?? "").Split('\n').Take(4).Select(l => Regex.Replace(l, @"\[0x[0-9a-f]+\]|:\d+", "")).ToArray()));
+            string trace;
+            string signature;
+            try
+            {
+                trace = ReportPolicy.Trace(e);
+                // Сохраняем старую сигнатуру для группировки уже известных ошибок.
+                signature = Hash(e.GetType().FullName + string.Join("|", (e.StackTrace ?? "").Split('\n').Take(4)
+                    .Select(l => Regex.Replace(l, @"\[0x[0-9a-f]+\]|:\d+", ""))));
+            }
+            catch { return; }
             lock (gate)
             {
-                if (!errors.TryGetValue(signature, out var info)) errors[signature] = info = new ErrorInfo { signature = signature, type = e.GetType().Name, command = cmd, trace = trace };
+                if (!errors.TryGetValue(signature, out var info))
+                {
+                    if (errors.Count >= 100) return;
+                    errors[signature] = info = new ErrorInfo { signature = signature, type = e.GetType().Name, command = cmd, trace = trace };
+                }
                 info.count++;
             }
         }
@@ -92,7 +138,7 @@ namespace AgentBridge
             return new Dictionary<string, object?>
             {
                 ["schema"] = 1,
-                ["install"] = Bridge.Settings.installId,
+                ["install"] = sessionId,
                 ["mod"] = Bridge.Version,
                 ["game"] = VersionControl.CurrentVersionString,
                 ["runtime"] = Bridge.RuntimeName,
@@ -102,7 +148,7 @@ namespace AgentBridge
                 ["minutes"] = (int)(DateTime.UtcNow - sessionStart).TotalMinutes,
                 ["agents"] = Bridge.Settings.telemetry ? Bridge.Clients.Keys.Select(AgentKind).Distinct().ToList() : null,
                 ["commands"] = Bridge.Settings.telemetry ? commands.ToDictionary(k => k.Key, k => k.Value.ToList()) : null,
-                ["errors"] = Bridge.Settings.crashReports ? errors.Values.Select(e => new Dictionary<string, object?> { ["sig"] = e.signature, ["type"] = e.type, ["cmd"] = e.command, ["count"] = e.count, ["trace"] = e.trace }).ToList() : null,
+                ["errors"] = Bridge.Settings.crashReports ? errors.Values.Take(10).Select(e => new Dictionary<string, object?> { ["sig"] = e.signature, ["type"] = e.type, ["cmd"] = e.command, ["count"] = e.count, ["trace"] = e.trace }).ToList() : null,
             };
         }
 
@@ -114,76 +160,71 @@ namespace AgentBridge
         private static void Send(bool final)
         {
             var s = Bridge.Settings;
-            // Nothing leaves the machine until the player has answered the consent prompt.
-            if (!HasEndpoint || !s.consentAsked || !(s.telemetry || s.crashReports)) return;
-            lastSent = DateTime.UtcNow;
+            if (posting || !HasEndpoint || !(s.telemetry || s.crashReports)) return;
+            string endpoint = Endpoint;
+            int usage = usageEpoch, crash = errorEpoch;
             // The batch leaves the pending data while it is in flight; a failed delivery puts it back.
             Dictionary<string, int[]> sentCommands; Dictionary<string, ErrorInfo> sentErrors;
             lock (gate)
             {
-                sentCommands = new Dictionary<string, int[]>(commands); sentErrors = new Dictionary<string, ErrorInfo>(errors);
-                commands.Clear(); errors.Clear();
+                if (!s.telemetry && errors.Count == 0) return;
+                lastSent = DateTime.UtcNow;
+                sentCommands = new Dictionary<string, int[]>(commands);
+                sentErrors = errors.Take(10).ToDictionary(pair => pair.Key, pair => pair.Value);
+                commands.Clear();
+                foreach (string signature in sentErrors.Keys) errors.Remove(signature);
             }
-            string body = Json.Write(Payload(sentCommands, sentErrors));
+            string body;
+            try { body = Json.Write(Payload(sentCommands, sentErrors)); }
+            catch { Restore(); LastStatus = "serialization failed"; return; }
             void Restore()
             {
                 lock (gate)
                 {
-                    foreach (var kv in sentCommands)
+                    if (usage == usageEpoch)
                     {
-                        if (!commands.TryGetValue(kv.Key, out var c)) commands[kv.Key] = c = new int[2];
-                        c[0] += kv.Value[0]; c[1] += kv.Value[1];
+                        foreach (var kv in sentCommands)
+                        {
+                            if (!commands.TryGetValue(kv.Key, out var c)) commands[kv.Key] = c = new int[2];
+                            c[0] += kv.Value[0]; c[1] += kv.Value[1];
+                        }
                     }
+                    if (crash != errorEpoch) return;
                     foreach (var kv in sentErrors)
-                        if (errors.TryGetValue(kv.Key, out var e)) e.count += kv.Value.count; else errors[kv.Key] = kv.Value;
+                    {
+                        if (errors.TryGetValue(kv.Key, out var e)) e.count += kv.Value.count;
+                        else errors[kv.Key] = kv.Value;
+                    }
                 }
             }
             void Post()
             {
                 try
                 {
-                    var req = (HttpWebRequest)WebRequest.Create(Endpoint);
+                    var req = (HttpWebRequest)WebRequest.Create(endpoint);
                     req.Method = "POST"; req.ContentType = "application/json"; req.Timeout = req.ReadWriteTimeout = final ? 1500 : 5000;  // never hold up quitting the game
                     var bytes = Encoding.UTF8.GetBytes(body);
                     using (var stream = req.GetRequestStream()) stream.Write(bytes, 0, bytes.Length);
                     using (req.GetResponse()) LastStatus = "delivered " + DateTime.Now.ToString("HH:mm");
                 }
-                // 429 = the receiver already has a recent report from this install; the data is merged next time.
+                // 429 = the receiver already has a recent report from this session; the data is merged next time.
                 catch (WebException e) when (e.Response is HttpWebResponse r)
                 {
                     int code = (int)r.StatusCode;
+                    r.Dispose();
                     if (code == 429 || code >= 500) Restore();  // other 4xx: the receiver will never take this batch
                     LastStatus = (code == 429 ? "postponed " : "rejected (" + code + ") ") + DateTime.Now.ToString("HH:mm");
                 }
                 catch (Exception e) { Restore(); LastStatus = "offline (" + e.GetType().Name + ")"; /* best effort: never disturb the game */ }
+                finally { posting = false; }
             }
-            if (final) Post(); else new Thread(Post) { IsBackground = true }.Start();
-        }
-
-        /// <summary>One-time consent prompt in the main menu; checkboxes default on as requested, the player decides.</summary>
-        private static bool consentShown;
-
-        internal sealed class ConsentDialog : Dialog_MessageBox
-        {
-            internal ConsentDialog(Settings settings) : base("AB_ConsentText".Translate(),
-                "AB_ConsentAccept".Translate(), () => Answer(settings, true),
-                "AB_ConsentDecline".Translate(), () => Answer(settings, false), "AB_ConsentTitle".Translate()) { }
-
-            private static void Answer(Settings settings, bool accepted)
+            posting = true;
+            if (final) Post();
+            else
             {
-                settings.consentAsked = true;
-                settings.telemetry = settings.crashReports = accepted;
-                settings.Write();
+                try { new Thread(Post) { IsBackground = true }.Start(); }
+                catch { Restore(); posting = false; LastStatus = "worker unavailable"; }
             }
-        }
-
-        internal static void MaybeAskConsent()
-        {
-            var s = Bridge.Settings;
-            if (s.consentAsked || consentShown || Current.ProgramState != ProgramState.Entry || LongEventHandler.AnyEventNowOrWaiting || Find.WindowStack == null) return;
-            if (Find.WindowStack.Windows.Any(w => w is Page || w is Dialog_MessageBox)) return;
-            Find.WindowStack.Add(new ConsentDialog(s));
-            consentShown = true;
         }
     }
 

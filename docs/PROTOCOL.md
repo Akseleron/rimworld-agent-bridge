@@ -44,8 +44,66 @@ hides fog-of-war things and incident events, hides Dev-only menu options and giz
 ## Events
 
 `feed after=<seq>` returns log lines, messages, letters, incidents and deaths with increasing `seq`.
-`wait until=letter pattern=Raid after=<seq>` blocks until a matching event (use the `last` seq you saw so nothing is
-missed). Without Harmony only log lines and letters are captured (polled).
+With Agent Bridge 1.1.13, `feed page=true after=0 limit=100` reads the oldest retained matches first.
+Pass the returned `cursor` as `after` and echo `stream` on the next request, keeping the same `kind` and
+visibility settings. Drain pages while `hasMore` is true. Save the final cursor for the next poll.
+`last` is the global sequence. The legacy feed and snapshot return the newest matches and can skip older ones.
+`gap` indicates that part of the 2,000-event buffer expired, possibly including filtered events.
+`reset` means the buffer changed or the cursor was ahead. Refresh with `snapshot` on either flag.
+The stream belongs to the process and can span multiple saves. Page size is 1–2,000.
+
+`wait until=letter pattern=Raid after=<seq>` waits for a match. Without Harmony the fallback polls logs and letters.
+Check `capabilities.stopOnLetter` before using `tick n=2500 stopOnLetter=true`. A delivered letter pauses
+the run and returns `stop=letter`. Read `letters` before resuming.
+
+Add `wait=true timeout=20` to a paged request to wait for visible matches without repeated HTTP calls.
+Set `after` to the most recent cursor to skip earlier events. An idle timeout returns `timedOut=true` and
+a usable cursor. A gap or reset returns immediately. Waiting requests cannot run in batch.
+Each open request occupies one HTTP connection. Use a separate connection for independent orders.
+
+`perf timing=true` adds local p50, p95 and maximum milliseconds from up to 200 completed requests.
+`queueMs` includes loading deferrals, `dispatchMs` measures the initial command handler, `pendingMs`
+includes waiting and subsequent polls, and `finishMs` includes serialization. `totalMs` excludes socket I/O.
+`queued` and `pending` are instantaneous counts. These measurements are wall time, not CPU usage or TPS.
+
+### MCP profiles
+
+`python3 Tools/rwb_mcp.py --profile observer` exposes a small read-only command list.
+`--profile player` adds orders, time and UI actions. Both set `requireFairPlay=true` and `requireCore=true`
+for every request. Use matching client and mod versions. Enable Fair play first. Check `help` for the list.
+Neither profile exposes local file tools, extensions, batch, telemetry, eval, direct save/load or quit commands.
+Player can change the game through UI actions. Profiles only restrict this stdio connection.
+A client with access to the descriptor or shell can use other interfaces. The default is `full`.
+
+## Colony monitoring
+
+- `care section=all` returns medical, food, defense and power reports. Select a single section by name.
+  Food counts human-edible nutrition in storage. Medical checks cover spawned free colonists on the active map.
+  Negative watts indicate battery draw or a shortfall. No power networks or pawns are modified.
+- `changes` returns a full first result, then changed colonists, active hostiles, resources and alerts when given
+  `since` equal to the prior `cursor` object. Replace the local view on `reset`. Otherwise remove the keys in
+  `removed` and merge `changed`. The cursor includes per-record hashes and can be large. Keep it in the client.
+- `verify check=built def=Wall x=90 z=70` checks a player building and reports blueprint, frame or absence.
+  Use `check=position id=Human12 x=90 z=70`, `check=drafted id=Human12 on=true`, `check=equipped id=Human12 def=Gun_Revolver`
+  or `check=stable id=Human12` (alive, standing and not bleeding). Verify the result after giving an order.
+  An observed state alone does not establish which action caused it.
+- `tick n=1200 until=fire` pauses immediately if a fire is present, otherwise checks at game frame boundaries.
+  The JSON argument `"until":["fire","hostile","bleeding","starving"]` stops on the first active condition.
+  Use `stopOnLetter=true` to include delivered letters. Check `ran` and `stop` after each call.
+- `conflicts filter=TickManager limit=20` lists methods patched by multiple Harmony owners, including patch kind,
+  priority, assembly and matching packages. Inspect permission required. Overlap alone does not prove a bug.
+
+### Individual client keys
+
+With the main descriptor, run `python3 Tools/rwb_client.py issue /private/observer.json --minutes 30`.
+Choose a new file in a private directory. On Windows use a folder restricted to your account.
+Add `--profile player` for orders. The CLI prints an ID and expiration, keeping the actual token in the file.
+Give only that file to the client via the `RWB_DESCRIPTOR` environment variable and use the matching MCP profile.
+Enable Fair play before using it. Keep the main descriptor inaccessible to untrusted clients.
+The bridge verifies scope on the server. Creating, listing and revoking keys require the main descriptor and write access.
+Run `python3 Tools/rwb_client.py list` or `python3 Tools/rwb_client.py revoke ID`.
+Up to 32 keys remain valid for 1–1440 minutes. Restarting the bridge clears all keys.
+Revocation cannot undo an order already issued.
 
 ## Eval
 

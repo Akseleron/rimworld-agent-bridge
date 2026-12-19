@@ -33,10 +33,7 @@
   <AB_AgentLine>{0}: {1} istek, {2} hata, son {3} ({4} sn önce)</AB_AgentLine>
   <AB_Section_Recent>Son komutlar</AB_Section_Recent>
   <AB_Overlay>Ajan {0}: {1}</AB_Overlay>
-  <AB_ConsentTitle>Agent Bridge</AB_ConsentTitle>
-  <AB_ConsentText>Agent Bridge, hataların hızla düzeltilmesi için anonim kullanım istatistikleri ve hata raporları gönderebilir. Kişisel veri, kayıt adı veya dosya yolu toplanmaz. Bunu istediğin zaman Seçenekler → Mod ayarları → Agent Bridge bölümünden değiştirebilirsin.</AB_ConsentText>
-  <AB_ConsentAccept>İzin ver</AB_ConsentAccept>
-  <AB_ConsentDecline>Gönderme</AB_ConsentDecline>
+  <AB_PrivacyNotice>Agent Bridge — Anonim istatistikler ve hata raporları açık. Mod ayarlarından kapatabilirsiniz.</AB_PrivacyNotice>
   <AB_LastReport>Son rapor: {0}</AB_LastReport>
   <AB_FairPlay>Adil oyun (yalnızca oyuncunun yapabildikleri)</AB_FairPlay>
   <AB_FairPlay_Tip>Ajanlar tam olarak oyuncunun yeteneklerine sahip olur: geliştirici komutu, kod ya da yansıma yok, savaş sisinin ardına veya gizli olaylara bakmak yok, hız en fazla 3. Bir yapay zekânın dürüstçe oynaması için.</AB_FairPlay_Tip>

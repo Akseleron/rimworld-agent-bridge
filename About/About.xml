@@ -3,7 +3,7 @@
   <name>Agent Bridge</name>
   <author>Akseleron</author>
   <packageId>akseleron.agentbridge</packageId>
-  <modVersion>1.1.12</modVersion>
+  <modVersion>1.1.14</modVersion>
   <url>https://github.com/Akseleron/rimworld-agent-bridge</url>
   <supportedVersions>
     <li>1.7</li>
@@ -16,6 +16,8 @@
 Start with Read-only in the mod settings. Enable Fair play for orders with restricted access. Only trusted tools should have permission to execute C#.
 
 The bridge listens on 127.0.0.1 and requires a token. Python 3 runs the included tools. Harmony is optional and adds precise tick stops, cell targeting and event hooks.
+
+Anonymous usage statistics and error reports are on by default. You can disable each in Mod settings. Local TPS recording is off by default.
 
 Setup and examples are in README.md and README.ru.md.</description>
 </ModMetaData>

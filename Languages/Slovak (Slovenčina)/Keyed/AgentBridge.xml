@@ -33,10 +33,7 @@
   <AB_AgentLine>{0}: {1} požiadaviek, {2} chýb, posledný {3} (pred {4} s)</AB_AgentLine>
   <AB_Section_Recent>Posledné príkazy</AB_Section_Recent>
   <AB_Overlay>Agent {0}: {1}</AB_Overlay>
-  <AB_ConsentTitle>Agent Bridge</AB_ConsentTitle>
-  <AB_ConsentText>Agent Bridge môže odosielať anonymné štatistiky používania a hlásenia chýb, aby sa chyby rýchlo opravovali. Nezbierajú sa žiadne osobné údaje, názvy uložených hier ani cesty k súborom. Kedykoľvek to môžete zmeniť v Možnosti → Nastavenia modov → Agent Bridge.</AB_ConsentText>
-  <AB_ConsentAccept>Povoliť</AB_ConsentAccept>
-  <AB_ConsentDecline>Neodosielať</AB_ConsentDecline>
+  <AB_PrivacyNotice>Agent Bridge — Anonymné štatistiky a hlásenia chýb sú zapnuté. Vypnúť ich môžete v nastaveniach modu.</AB_PrivacyNotice>
   <AB_LastReport>Posledné hlásenie: {0}</AB_LastReport>
   <AB_FairPlay>Férová hra (len to, čo môže hráč)</AB_FairPlay>
   <AB_FairPlay_Tip>Agenti majú presne schopnosti hráča: žiadne vývojárske príkazy, kód ani reflexia, žiadne nazeranie cez hmlu vojny alebo na skryté udalosti, rýchlosť do 3. Aby AI hrala poctivo.</AB_FairPlay_Tip>

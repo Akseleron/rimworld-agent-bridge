@@ -33,10 +33,7 @@
   <AB_AgentLine>{0}: {1} forespørsler, {2} feil, siste {3} (for {4} s siden)</AB_AgentLine>
   <AB_Section_Recent>Siste kommandoer</AB_Section_Recent>
   <AB_Overlay>Agent {0}: {1}</AB_Overlay>
-  <AB_ConsentTitle>Agent Bridge</AB_ConsentTitle>
-  <AB_ConsentText>Agent Bridge kan sende anonym bruksstatistikk og feilrapporter slik at feil rettes raskt. Ingen personopplysninger, lagringsnavn eller filstier samles inn. Du kan endre dette når som helst under Innstillinger → Modinnstillinger → Agent Bridge.</AB_ConsentText>
-  <AB_ConsentAccept>Tillat</AB_ConsentAccept>
-  <AB_ConsentDecline>Ikke send</AB_ConsentDecline>
+  <AB_PrivacyNotice>Agent Bridge — Anonym statistikk og feilrapporter er slått på. Du kan slå dem av i modinnstillingene.</AB_PrivacyNotice>
   <AB_LastReport>Siste rapport: {0}</AB_LastReport>
   <AB_FairPlay>Rettferdig spill (bare det en spiller kan)</AB_FairPlay>
   <AB_FairPlay_Tip>Agenter får nøyaktig spillerens muligheter: ingen utviklerkommandoer, kode eller refleksjon, ingen titting gjennom krigståken eller på skjulte hendelser, hastighet opptil 3. Slik at en KI spiller ærlig.</AB_FairPlay_Tip>

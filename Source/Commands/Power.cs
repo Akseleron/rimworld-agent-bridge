@@ -168,7 +168,8 @@ namespace AgentBridge
                     // Re-read each poll: fair play may be switched on while the wait is pending.
                     bool fair = Bridge.Settings.fairPlay;
                     if (fair && (until == "incident" || until == "log")) throw new CommandError("fair-play mode: " + until + " is hidden");
-                    return Feed.Find(from, until, rx, fair);
+                    try { return Feed.FindNext(ref from, until, rx, fair); }
+                    catch (RegexMatchTimeoutException) { throw new CommandError("pattern too slow (regex timed out); use a simpler one"); }
                 }; break;
                 default: throw new CommandError("until: ticks|loaded|paused|no-hostiles|log|message|letter|incident|death");
             }
@@ -186,7 +187,7 @@ namespace AgentBridge
             {
                 if (!(item is Dictionary<string, object?> d)) { results.Add(new { ok = false, error = "not an object" }); if (stop) break; continue; }
                 var args = new Args(d);
-                if (Waiting.Contains(args.Cmd)) { results.Add(new { ok = false, error = "waiting commands are not allowed in batch" }); if (stop) break; continue; }
+                if (Waiting.Contains(args.Cmd) || (args.Cmd.Equals("feed", StringComparison.OrdinalIgnoreCase) && args.Bool("wait", false))) { results.Add(new { ok = false, error = "waiting commands are not allowed in batch" }); if (stop) break; continue; }
                 var r = Bridge.Execute(args);
                 // Extension commands may still wait: undo what they started (tick clears its target and pauses).
                 if (r is Pending p) { try { p.OnTimeout(); } catch { } results.Add(new { ok = false, error = "waiting commands are not allowed in batch" }); if (stop) break; continue; }

@@ -28,32 +28,57 @@ namespace AgentBridge
         // Expires on its own if the game unloads before the tick finishes.
         private static float tickBusyUntil;
 
-        [Command("tick", Access.Act, "run n ticks then pause {n, speed=3, timeout=60}; stops early with stop=blocked-by-window or paused-externally")]
+        [Command("tick", Access.Act, "run n ticks then pause {n, speed=3, timeout=60, until?:hostile|fire|bleeding|starving, stopOnLetter=false}; stop=letter, blocked-by-window or paused-externally")]
         private static object Tick(Args a)
         {
             var tm = G.Ticks;
             // One shared stop target: a second tick would overwrite it and the first would pause the second.
             if (Time.realtimeSinceStartup < tickBusyUntil) throw new CommandError("another tick is already running; wait for it to finish");
-            int n = Args.Clamp(a.Int("n", 60), 1, 60000 * 15), start = tm.TicksGame, target = start + n;
+            int n = Args.Clamp(a.Int("n", 60), 1, 60000 * 15), start = tm.TicksGame;
+            if (start > int.MaxValue - n) throw new CommandError("tick target exceeds the game tick range");
+            int target = start + n;
+            var speed = (TimeSpeed)Args.Clamp(a.Int("speed", 3), 1, MaxSpeed);
+            double timeout = a.Timeout;
+            bool stopOnLetter = a.Bool("stopOnLetter", false);
+            if (stopOnLetter && !(Hooks.LetterHook && Hooks.TickHook))
+                throw new CommandError("stopOnLetter requires Harmony letter and tick hooks");
+            var rule = ColonyWatch.StopRule(a);
+            if (rule?.Invoke() is string active)
+            {
+                tm.CurTimeSpeed = TimeSpeed.Paused;
+                return new { tick = start, ran = 0, stop = active };
+            }
+            Hooks.LetterAfter = stopOnLetter ? Feed.LastLetter : -1;
+            Hooks.TickOwner = tm;
             Hooks.TickTarget = target;
-            tickBusyUntil = Time.realtimeSinceStartup + (float)a.Timeout + 1;
-            tm.CurTimeSpeed = (TimeSpeed)Args.Clamp(a.Int("speed", 3), 1, MaxSpeed);
+            tickBusyUntil = Time.realtimeSinceStartup + (float)timeout + 1;
+            try { tm.CurTimeSpeed = speed; }
+            catch { ClearTarget(); throw; }
+            void ClearTarget()
+            {
+                Hooks.TickOwner = null;
+                Hooks.TickTarget = -1;
+                Hooks.LetterAfter = -1;
+                tickBusyUntil = 0;
+            }
             int last = start; float stalledSince = Time.realtimeSinceStartup;
             object Done(string? stop)
             {
-                Hooks.TickTarget = -1; tickBusyUntil = 0;
-                tm.CurTimeSpeed = TimeSpeed.Paused;
+                ClearTarget();
+                if (ReferenceEquals(Current.Game?.tickManager, tm)) tm.CurTimeSpeed = TimeSpeed.Paused;
                 return new { tick = tm.TicksGame, ran = tm.TicksGame - start, stop, windows = stop == "blocked-by-window" ? Find.WindowStack.Windows.Where(w => w.forcePause).Select(w => w.GetType().Name).ToList() : null };
             }
             return new Pending(() =>
             {
                 if (!ReferenceEquals(Current.Game?.tickManager, tm)) return Done("game-changed");  // loaded or quit: release the stop target
+                if (Hooks.LetterReceived) return Done("letter");
+                if (tm.TicksGame != last && rule?.Invoke() is string reason) return Done(reason);
                 if (tm.TicksGame >= target) return Done(null);
                 if (tm.TicksGame != last) { last = tm.TicksGame; stalledSince = Time.realtimeSinceStartup; return null; }
                 if (Find.WindowStack.WindowsForcePause) return Done("blocked-by-window");
                 if (tm.Paused && Hooks.TickTarget >= 0) return Done("paused-externally");
                 return Time.realtimeSinceStartup - stalledSince > 1.5f && Find.WindowStack.WindowsForcePause ? Done("blocked-by-window") : null;
-            }, a.Timeout, () => Done("timeout"));
+            }, timeout, () => Done("timeout"));
         }
 
         [Command("draft", Access.Act, "draft or undraft {ids, on=true}")]

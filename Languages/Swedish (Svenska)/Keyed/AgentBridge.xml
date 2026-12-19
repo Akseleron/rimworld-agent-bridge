@@ -33,10 +33,7 @@
   <AB_AgentLine>{0}: {1} förfrågningar, {2} fel, senast {3} (för {4} s sedan)</AB_AgentLine>
   <AB_Section_Recent>Senaste kommandon</AB_Section_Recent>
   <AB_Overlay>Agent {0}: {1}</AB_Overlay>
-  <AB_ConsentTitle>Agent Bridge</AB_ConsentTitle>
-  <AB_ConsentText>Agent Bridge kan skicka anonym användningsstatistik och felrapporter så att buggar åtgärdas snabbt. Inga personuppgifter, namn på sparfiler eller filsökvägar samlas in. Du kan ändra detta när som helst under Inställningar → Modinställningar → Agent Bridge.</AB_ConsentText>
-  <AB_ConsentAccept>Tillåt</AB_ConsentAccept>
-  <AB_ConsentDecline>Skicka inte</AB_ConsentDecline>
+  <AB_PrivacyNotice>Agent Bridge — Anonym statistik och felrapporter är aktiverade. Du kan stänga av dem i modinställningarna.</AB_PrivacyNotice>
   <AB_LastReport>Senaste rapport: {0}</AB_LastReport>
   <AB_FairPlay>Rent spel (bara det en spelare kan)</AB_FairPlay>
   <AB_FairPlay_Tip>Agenter får exakt spelarens förmågor: inga utvecklarkommandon, kod eller reflektion, ingen tjuvtitt genom krigsdimman eller på dolda händelser, hastighet upp till 3. Så att en AI spelar ärligt.</AB_FairPlay_Tip>

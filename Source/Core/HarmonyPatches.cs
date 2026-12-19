@@ -15,17 +15,18 @@ namespace AgentBridge
         internal static void Apply()
         {
             var h = new Harmony("akseleron.agentbridge");
-            void Patch(Type type, string method, Type[]? args, string? prefix = null, string? postfix = null)
+            bool Patch(Type type, string method, Type[]? args, string? prefix = null, string? postfix = null)
             {
                 try
                 {
                     var original = args == null ? AccessTools.Method(type, method) : AccessTools.Method(type, method, args);
-                    if (original == null) { Log.Warning("[AgentBridge] patch target missing: " + type.Name + "." + method); return; }
+                    if (original == null) { Log.Warning("[AgentBridge] patch target missing: " + type.Name + "." + method); return false; }
                     h.Patch(original,
                         prefix: prefix == null ? null : new HarmonyMethod(typeof(Hooks), prefix),
                         postfix: postfix == null ? null : new HarmonyMethod(typeof(Hooks), postfix));
+                    return true;
                 }
-                catch (Exception e) { Log.Warning("[AgentBridge] patch " + type.Name + "." + method + " failed: " + e.Message); }
+                catch (Exception e) { Log.Warning("[AgentBridge] patch " + type.Name + "." + method + " failed: " + e.Message); return false; }
             }
             Patch(typeof(Root), nameof(Root.Update), null, postfix: nameof(Hooks.Pump));
             // Overrides call base first and then draw everything else, so patch the overrides to draw on top.
@@ -35,10 +36,35 @@ namespace AgentBridge
             Patch(typeof(UI), nameof(UI.MouseMapPosition), null, prefix: nameof(Hooks.MouseMapPosition));
             Patch(typeof(LogMessageQueue), nameof(LogMessageQueue.Enqueue), new[] { typeof(LogMessage) }, postfix: nameof(Hooks.LogMessage));
             Patch(typeof(Messages), nameof(Messages.Message), new[] { typeof(Message), typeof(bool) }, postfix: nameof(Hooks.Message));
-            Patch(typeof(LetterStack), nameof(LetterStack.ReceiveLetter), new[] { typeof(Letter), typeof(string), typeof(int), typeof(bool) }, postfix: nameof(Hooks.Letter));
+            Hooks.LetterHook = Patch(typeof(LetterStack), nameof(LetterStack.ReceiveLetter), new[] { typeof(Letter), typeof(string), typeof(int), typeof(bool) }, postfix: nameof(Hooks.Letter));
             Patch(typeof(IncidentWorker), nameof(IncidentWorker.TryExecute), null, postfix: nameof(Hooks.Incident));
             Patch(typeof(Pawn), nameof(Pawn.Kill), null, prefix: nameof(Hooks.BeforeDeath), postfix: nameof(Hooks.Death));
-            Patch(typeof(TickManager), nameof(TickManager.DoSingleTick), null, postfix: nameof(Hooks.TickStop));
+            Hooks.TickHook = Patch(typeof(TickManager), nameof(TickManager.DoSingleTick), null, postfix: nameof(Hooks.TickStop));
+        }
+
+        internal static object Overlap(string? filter, int limit)
+        {
+            var mods = LoadedModManager.RunningModsListForReading.SelectMany(mod =>
+                mod.assemblies.loadedAssemblies.Select(asm => (asm, mod.PackageId))).ToLookup(p => p.asm, p => p.PackageId);
+            var result = new System.Collections.Generic.List<object>();
+            foreach (var m in Harmony.GetAllPatchedMethods())
+            {
+                string method = m.DeclaringType?.FullName + ":" + m.Name;
+                if (!string.IsNullOrEmpty(filter) && !method.Has(filter)) continue;
+                var info = Harmony.GetPatchInfo(m);
+                if (info == null || info.Owners.Distinct().Count() < 2) continue;
+                if (result.Count == limit) return new { truncated = true, methods = result };
+                object Detail(Patch p, string kind) => new { kind, p.owner, p.priority,
+                    patch = p.PatchMethod.DeclaringType?.FullName + ":" + p.PatchMethod.Name,
+                    assembly = p.PatchMethod.Module.Assembly.GetName().Name,
+                    packages = mods[p.PatchMethod.Module.Assembly].Distinct().ToArray() };
+                var patches = info.Prefixes.Select(p => Detail(p, "prefix"))
+                    .Concat(info.Postfixes.Select(p => Detail(p, "postfix")))
+                    .Concat(info.Transpilers.Select(p => Detail(p, "transpiler")))
+                    .Concat(info.Finalizers.Select(p => Detail(p, "finalizer"))).ToArray();
+                result.Add(new { method, signature = m.ToString(), patches });
+            }
+            return new { truncated = false, methods = result };
         }
 
         internal static object PatchInfo(string? owner, string? spec)
@@ -66,7 +92,11 @@ namespace AgentBridge
     internal static class Hooks
     {
         internal static IntVec3? MouseOverride;
+        internal static bool LetterHook, TickHook;
+        internal static TickManager? TickOwner;
         internal static int TickTarget = -1;
+        internal static long LetterAfter = -1;
+        internal static bool LetterReceived => LetterAfter >= 0 && Feed.LastLetter > LetterAfter;
 
         internal static void Pump() { try { Bridge.Pump(); } catch (Exception e) { Log.ErrorOnce("[AgentBridge] pump: " + e, 0x5eb71d); } }
         internal static void Overlay() { try { StatusOverlay.Draw(); } catch (Exception error) { Log.ErrorOnce("[AgentBridge] status UI: " + error, 0x5eb71e); } }
@@ -78,7 +108,17 @@ namespace AgentBridge
         // contained. The log hook swallows silently, a logged failure would re-enter it.
         internal static void LogMessage(LogMessage msg) { try { Feed.Add("log", msg.type.ToString(), msg.text, stack: msg.type == LogMessageType.Error || msg.type == LogMessageType.Warning ? msg.StackTrace : null); } catch { } }
         internal static void Message(Message msg) { try { Feed.Add("message", msg.def?.defName ?? "", msg.text); } catch { } }
-        internal static void Letter(Letter let) { try { Feed.Add("letter", let.def?.defName ?? "", let.Label.ToString() + ((let as ChoiceLetter)?.Text is TaggedString t ? ": " + t : "")); } catch { } }
+        internal static void Letter(LetterStack __instance, Letter let, int delayTicks)
+        {
+            try
+            {
+                // Отложенное письмо повторно проходит ReceiveLetter в момент доставки.
+                if (delayTicks > 0 || !__instance.LettersListForReading.Contains(let)) return;
+                Feed.Add("letter", let.def?.defName ?? "", let.Label.ToString() +
+                    ((let as ChoiceLetter)?.Text is TaggedString t ? ": " + t : ""));
+            }
+            catch { }
+        }
         internal static void Incident(IncidentWorker __instance, IncidentParms parms, bool __result) { try { Feed.Add("incident", __result ? "fired" : "failed", __instance.def.defName + " points=" + parms.points); } catch { } }
         // Kill снимает пешку с карты и может сбросить невидимость до вызова postfix.
         internal static void BeforeDeath(Pawn __instance, DamageInfo? dinfo, out (bool alive, bool visible, bool sourceVisible) __state)
@@ -109,7 +149,10 @@ namespace AgentBridge
         // TickManagerUpdate breaks its loop as soon as Paused is set, so this stops on the exact tick at any speed.
         internal static void TickStop(TickManager __instance)
         {
-            if (TickTarget >= 0 && __instance.TicksGame >= TickTarget) { TickTarget = -1; __instance.CurTimeSpeed = TimeSpeed.Paused; }
+            if (TickTarget < 0 || !ReferenceEquals(__instance, TickOwner)) return;
+            if (__instance.TicksGame < TickTarget && !LetterReceived) return;
+            TickTarget = -1;
+            __instance.CurTimeSpeed = TimeSpeed.Paused;
         }
     }
 }

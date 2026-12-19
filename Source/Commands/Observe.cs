@@ -28,7 +28,7 @@ namespace AgentBridge
         {
             version = Bridge.Version, protocol = Bridge.Protocol, runtime = Bridge.RuntimeName, os = Environment.OSVersion.Platform.ToString(),
             game = VersionControl.CurrentVersionStringWithRev, language = LanguageDatabase.activeLanguage?.folderName,
-            harmony = Bridge.HarmonyActive, behaviourPump = PumpBehaviour.Frames > 0, cellTargeting = Bridge.HarmonyActive, exactTicks = Bridge.HarmonyActive, eventHooks = Bridge.HarmonyActive,
+            harmony = Bridge.HarmonyActive, behaviourPump = PumpBehaviour.Frames > 0, cellTargeting = Bridge.HarmonyActive, exactTicks = Hooks.TickHook, stopOnLetter = Hooks.LetterHook && Hooks.TickHook, pagedFeed = true, feedWait = true, eventHooks = Bridge.HarmonyActive,
             settings = new { Bridge.Settings.fairPlay, Bridge.Settings.readOnly, Bridge.Settings.allowDev, Bridge.Settings.allowPower, Bridge.Settings.requireDevMode, devMode = Prefs.DevMode },
             extensions = Registry.Commands.Values.Where(c => c.Source != "core").Select(c => c.Source + ":" + c.Name).ToList(),
             integrations = Integrations.Detected(),
@@ -188,7 +188,7 @@ namespace AgentBridge
         }
 
         [Command("alerts", Access.Read, "active alerts")]
-        private static object Alerts(Args a)
+        internal static object Alerts(Args a)
         {
             if (!(Find.UIRoot is UIRoot_Play ui)) throw new CommandError("not in play");
             var active = (IEnumerable<Alert>)typeof(AlertsReadout).GetField("activeAlerts", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(ui.alerts);
@@ -199,8 +199,22 @@ namespace AgentBridge
         private static object Letters(Args a) => (G.Playing ? Find.LetterStack.LettersListForReading : new List<Letter>())
             .Select((l, i) => new { index = i, label = l.Label.ToString(), def = l.def.defName, text = a.Bool("text", false) ? (l as ChoiceLetter)?.Text.ToString() : null }).ToList();
 
-        [Command("feed", Access.Read, "events after seq {after=0, kind?: log|message|letter|incident|death, limit=200}")]
-        private static object FeedCmd(Args a) => Feed.Since(a.Long("after", 0), a.Str("kind"), a.Int("limit", 200), Bridge.Settings.fairPlay);
+        [Command("feed", Access.Read, "events after seq {after=0, kind?: log|message|letter|incident|death, limit=200, page? (oldest first), stream?, wait? (paged only), timeout=60}")]
+        private static object FeedCmd(Args a)
+        {
+            long after = a.Long("after", 0);
+            int limit = a.Int("limit", 200);
+            bool page = a.Bool("page", false);
+            if (page && (after < 0 || limit < 1 || limit > 2000))
+                throw new CommandError("paged feed requires after >= 0 and limit 1..2000");
+            bool wait = a.Bool("wait", false);
+            if (!page && (a.Has("stream") || wait)) throw new CommandError("stream and wait require page=true");
+            string? kind = a.Str("kind");
+            if (!page) return Feed.Since(after, kind, limit, Bridge.Settings.fairPlay);
+            var reader = new Feed.Reader(after, kind, limit, a.Str("stream"));
+            object? Poll() => reader.Poll(Bridge.Settings.fairPlay, wait);
+            return Poll() ?? new Pending(Poll, a.Timeout, () => reader.Poll(Bridge.Settings.fairPlay, true, true));
+        }
 
         [Command("windows", Access.Read, "open windows with dialog text, buttons and options")]
         internal static object Windows(Args a) => (Find.WindowStack?.Windows ?? new List<Window>()).Select((w, i) => new { w, i }).Where(x => !(x.w is ImmediateWindow)).Select(x => new
@@ -357,8 +371,15 @@ namespace AgentBridge
             preview = a.Bool("preview", false) ? Telemetry.Preview() : null,
         };
 
-        [Command("perf", Access.Read, "fps, tick rate multiplier, managed memory")]
-        private static object Perf(Args a) => new { fps = 1f / Mathf.Max(Time.smoothDeltaTime, 1e-4f), tickMultiplier = Current.Game?.tickManager?.TickRateMultiplier, memoryMb = GC.GetTotalMemory(false) / 1048576, frame = Time.frameCount };
+        [Command("perf", Access.Read, "fps, tick rate multiplier, managed memory, optional request timings {timing=true}")]
+        private static object Perf(Args a) => new
+        {
+            fps = 1f / Mathf.Max(Time.smoothDeltaTime, 1e-4f),
+            tickMultiplier = Current.Game?.tickManager?.TickRateMultiplier,
+            memoryMb = GC.GetTotalMemory(false) / 1048576,
+            frame = Time.frameCount,
+            timing = a.Bool("timing", false) ? Bridge.Timings() : null,
+        };
 
         [Command("mods", Access.Read, "running mods in load order with assembly SHA256 {sha=false, filter?}")]
         private static object Mods(Args a)

@@ -2,6 +2,21 @@
 
 **English** · [Русский](CHANGELOG.ru.md)
 
+## 1.1.14
+
+- On normal exit, the bridge removes its connection file so tools stop trying to reach a closed game. If another instance has replaced the file, it keeps its connection.
+
+## 1.1.13
+
+- Run colony checks with care, read deltas with changes and verify orders against the current map.
+- Stop a tick run on a visible threat, fire, bleeding or starvation. Inspect shared Harmony patches with conflicts.
+- Create expiring observer and player keys. Open a read-only local dashboard from Tools.
+- Wait for a page of visible events in one request. Use `perf timing=true` to distinguish queue delays from processing time.
+- Page through bursts of events with an explicit cursor and overflow warning. Waiting skips entries already checked.
+- Stop a tick run on a delivered letter. Queued and suppressed letters stay out of the event feed. Invalid speed no longer leaves a stray pause target.
+- Limit MCP clients to observation or fair-play orders. Existing clients keep the full tool set.
+- Replace the first-run dialog with a notice. Statistics and error reports default on, with separate switches. Use a fresh session ID and omit exception messages. Send failures promptly in the background. Local TPS recording still defaults off.
+
 ## 1.1.12
 - Fixed inconsistent grouping of repeated errors during concurrent startup. Sensitive values and paths are masked before grouping.
 - Handle colony queries at the main menu, missing pawn policy trackers, invalid blueprints and missing body parts before making changes.
