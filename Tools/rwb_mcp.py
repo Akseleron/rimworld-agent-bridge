@@ -121,7 +121,7 @@ for line in sys.stdin:
             if not isinstance(info, dict): raise InvalidParams('clientInfo must be an object')
             CLIENT = ('mcp:' + str(info.get('name', 'client')))[:48]
             reply(id_, {'protocolVersion': p.get('protocolVersion', '2025-06-18'), 'capabilities': {'tools': {}, 'prompts': {}},
-                        'serverInfo': {'name': 'rimworld-agent-bridge', 'version': '1.1.14'}})
+                        'serverInfo': {'name': 'rimworld-agent-bridge', 'version': '1.1.15'}})
         elif method == 'tools/list': reply(id_, {'tools': TOOLS})
         elif method == 'prompts/list' and PROFILE == 'observer':
             reply(id_, {'prompts': []})

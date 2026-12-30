@@ -2,7 +2,7 @@
 
 **English** · [Русский](README.ru.md)
 
-[Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3828798135) · [Download 1.1.14](https://github.com/Akseleron/rimworld-agent-bridge/releases/tag/v1.1.14) · [Release notes](CHANGELOG.md)
+[Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3828798135) · [Download 1.1.15](https://github.com/Akseleron/rimworld-agent-bridge/releases/tag/v1.1.15) · [Release notes](CHANGELOG.md)
 
 Agent Bridge connects a running RimWorld 1.7 game to an MCP client, a Python script or any tool that speaks HTTP.
 Ask an assistant to check winter supplies, list injured colonists and inspect unfinished bills. Or use a script to

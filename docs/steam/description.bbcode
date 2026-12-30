@@ -19,8 +19,8 @@
 [/olist]
 [b]Access[/b] · The bridge listens on 127.0.0.1. Keep the token private. Use trusted clients only. Power commands can execute C# in the game. A cloud client may send your game data to its provider. Anonymous statistics and error reports are on by default. You can disable each in Mod settings. Local TPS recording starts off.
 
-[h2]1.1.14 · Clean shutdown[/h2]
-On normal exit, the bridge removes its connection file so tools stop trying to reach a closed game. If another instance has replaced the file, it keeps its connection.
+[h2]1.1.15 · Startup and quests[/h2]
+Fixed a Unix startup failure that could leave clients unable to connect. A broken relic reward no longer hides all quests. Other choices keep their original numbers.
 
 [h2]1.1.13 · Colony watch[/h2]
 Run [b]python rwb.py care[/b] for food, injuries, fires and power. With Fair play enabled, run [b]python rwb_dashboard.py[/b] and open the local link it prints. The observer profile can follow the colony without issuing orders. New session keys can expire or be revoked individually.
@@ -48,8 +48,8 @@ The event feed now reports gaps. Letters arrive when the player sees them. Tick 
 [/olist]
 [b]Доступ[/b] · Мост слушает 127.0.0.1. Храните токен в секрете. Разрешайте выполнение C# только доверенным инструментам. Облачный клиент может передавать сведения о колонии своему провайдеру. Анонимная статистика и отчёты об ошибках включены по умолчанию. Каждую функцию можно отключить в настройках мода. Локальная запись TPS по умолчанию выключена.
 
-[h2]1.1.14 · Выход из игры[/h2]
-При штатном выходе мост удаляет свой файл подключения. Клиенты больше не пытаются связаться с закрытой игрой. Если файл уже обновила другая копия игры, он останется на месте.
+[h2]1.1.15 · Запуск и задания[/h2]
+Исправлен сбой запуска моста на Unix. Если в награде пропала ссылка на реликвию, список заданий остаётся доступным. Остальные варианты сохраняют свои номера.
 
 [h2]1.1.13 · Наблюдение за колонией[/h2]
 Команда [b]python rwb.py care[/b] проверяет запасы еды, ранения, пожары и электросети. Включите честную игру, выполните [b]python rwb_dashboard.py[/b] и откройте локальную ссылку. Наблюдатель не отдаёт приказов. Для каждого клиента можно выдать временный ключ и отозвать его отдельно.

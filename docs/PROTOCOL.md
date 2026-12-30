@@ -6,6 +6,7 @@
 - Discovery: descriptor JSON `{protocol, version, port, token, pid, gameRoot, managed, runtime, os, assemblies}` at
   `~/.local/state/rimworld-agent-bridge/descriptor.json` or `%LOCALAPPDATA%\AgentBridge\descriptor.json`
   (override with `RWB_DESCRIPTOR`). It is rewritten on every start and deleted when the server stops.
+  The adjacent empty `.lock` file may remain after shutdown. It contains no token and does not indicate a running server.
 - Auth: header `X-Token: <token>` (or `Authorization: Bearer <token>`). `GET /health` needs no token.
 - Identity: optional header `X-Agent: <name>` shown in mod settings (e.g. `test-runner`, `mcp:local`).
 - Request: `POST /` with a JSON object `{"cmd": "<name>", ...args}`.
@@ -25,6 +26,7 @@
 
 - Send the JSON field `"requireFairPlay": true` to reject a request when fair play is off. Call `fair-play` first to enable it. Older servers can ignore the field.
 - `quests text=true` lists candidates. For multiple rewards pass `choices[].index` as `choice` to `quest-accept` and supply `pawn` when needed. Use the game UI for `acceptInGame` quests.
+  Indices can have gaps. A missing relic or an unreadable reward makes its choice unavailable. If no choices can be shown safely, the bridge returns `acceptInGame: true`.
 - `gizmos` keeps commands returned before a provider failure. Entries with an `unavailable:` key are disabled. Refresh the list after fixing an interrupted provider.
 - `newgame dismissIntro=true` closes the standard scenario introduction and pauses the game.
 

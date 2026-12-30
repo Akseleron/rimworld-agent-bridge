@@ -302,15 +302,19 @@ namespace AgentBridge
         {
             bool offered = q.State == QuestState.NotYetAccepted;
             var groups = offered ? q.PartsListForReading.OfType<QuestPart_Choice>().Take(2).ToList() : null;
-            bool acceptInGame = groups?.Count > 1;
+            bool acceptInGame = groups != null && Orders.RequiresManualChoice(groups);
             var group = acceptInGame ? null : groups?.FirstOrDefault();
             // Сохраняем исходные индексы даже при пропуске вариантов, не показанных игрой.
-            var choices = group?.choices.Select((choice, index) => new
-            {
-                index,
-                label = string.Join(", ", Orders.VisibleRewards(choice).Select(RewardLabel)),
-                requiresAccepter = Orders.RequiresAccepter(q, group, choice)
-            }).Where(c => c.label.Length != 0).ToList();
+            var choices = group?.choices
+                .Select((choice, index) => new { choice, index, rewards = Orders.VisibleRewards(choice) })
+                .Where(c => c.rewards.Count != 0)
+                .Select(c => new
+                {
+                    c.index,
+                    label = string.Join(", ", c.rewards.Select(RewardLabel)),
+                    requiresAccepter = Orders.RequiresAccepter(q, group, c.choice)
+                }).ToList();
+            if (choices?.Count == 0) acceptInGame = true;
             bool? requiresAccepter = offered && groups?.Count == 0 ? q.RequiresAccepter : null;
             bool needsPawn = requiresAccepter == true || choices?.Any(c => c.requiresAccepter) == true;
             return new
@@ -324,16 +328,16 @@ namespace AgentBridge
 
         private static string RewardLabel(Reward reward)
         {
-            if (reward is Reward_Pawn pawn)
-                return pawn.detailsHidden ? "Reward_Unknown_Label".Translate().ToString() : "PawnQuestReward".Translate(pawn.pawn).ToString();
-            if (reward is Reward_Items items)
-                return string.Join(", ", items.ItemsListForReading.Select(t => t.LabelCap.ToString()));
-            if (reward is Reward_DefinedThingDef single)
-                return single.thingDef.LabelCap.ToString();
             // У модифицированных наград описание может требовать контекст генерации задания.
             try
             {
-                string label = reward.GetDescription(default);
+                string label = reward switch
+                {
+                    Reward_Pawn pawn => pawn.detailsHidden ? "Reward_Unknown_Label".Translate().ToString() : "PawnQuestReward".Translate(pawn.pawn).ToString(),
+                    Reward_Items items => string.Join(", ", items.ItemsListForReading.Select(t => t.LabelCap.ToString())),
+                    Reward_DefinedThingDef single => single.thingDef.LabelCap.ToString(),
+                    _ => reward.GetDescription(default)
+                };
                 if (!string.IsNullOrEmpty(label)) return label;
             }
             catch (Exception) { }

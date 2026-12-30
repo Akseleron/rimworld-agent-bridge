@@ -2,7 +2,7 @@
 
 [English](README.md) · **Русский**
 
-[Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3828798135) · [Скачать 1.1.14](https://github.com/Akseleron/rimworld-agent-bridge/releases/tag/v1.1.14) · [Что изменилось](CHANGELOG.ru.md)
+[Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3828798135) · [Скачать 1.1.15](https://github.com/Akseleron/rimworld-agent-bridge/releases/tag/v1.1.15) · [Что изменилось](CHANGELOG.ru.md)
 
 Agent Bridge подключает MCP-клиент, Python-скрипт или программу с поддержкой HTTP к запущенной RimWorld 1.7.
 Попросите помощника проверить запасы перед зимой, найти раненых и посмотреть заказы на станках.

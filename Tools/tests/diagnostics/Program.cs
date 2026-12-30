@@ -111,7 +111,11 @@ static class Tests
             string path = Path.Combine(dir.FullName, "descriptor.json");
             DescriptorFile.Write(path, "old");
             if (!OperatingSystem.IsWindows())
+            {
                 Check(File.GetUnixFileMode(path) == (UnixFileMode.UserRead | UnixFileMode.UserWrite), "private descriptor");
+                Check(File.GetUnixFileMode(path + ".lock") == (UnixFileMode.UserRead | UnixFileMode.UserWrite), "private lock");
+            }
+            Check(new FileInfo(path + ".lock").Length == 0, "lock contains no credentials");
             File.WriteAllText(path, "new");
             DescriptorFile.RemoveOwned();
             Check(File.ReadAllText(path) == "new", "keep another process descriptor");
@@ -119,24 +123,65 @@ static class Tests
             DescriptorFile.RemoveOwned();
             DescriptorFile.RemoveOwned();
             Check(!File.Exists(path), "normal and repeated shutdown");
-            var start = new ProcessStartInfo(Environment.ProcessPath!) { UseShellExecute = false };
+            var start = new ProcessStartInfo(Environment.ProcessPath!)
+            {
+                UseShellExecute = false, RedirectStandardInput = true, RedirectStandardOutput = true
+            };
             if (Path.GetFileNameWithoutExtension(Environment.ProcessPath) == "dotnet")
                 start.ArgumentList.Add(typeof(Tests).Assembly.Location);
-            start.ArgumentList.Add("--descriptor-child");
+            start.ArgumentList.Add("--descriptor-holder");
             start.ArgumentList.Add(path);
             using var child = Process.Start(start)!;
-            Check(child.WaitForExit(15000) && child.ExitCode == 0, "descriptor child completion");
-            Check(!File.Exists(path), "process exit fallback");
+            try
+            {
+                string? Next() => child.StandardOutput.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(15)).GetAwaiter().GetResult();
+                Check(Next() == "locked", "child holds descriptor lock");
+                string other = Path.Combine(dir.FullName, "other.json");
+                DescriptorFile.Write(other, "independent");
+                DescriptorFile.RemoveOwned();
+                Check(!File.Exists(other), "different paths do not contend");
+                bool busy = false;
+                try { DescriptorFile.Write(path, "collision"); }
+                catch (IOException) { busy = true; }
+                Check(busy && File.ReadAllText(path) == "child", "locked descriptor is not replaced");
+                Check(new HashSet<string>(Directory.GetFiles(dir.FullName)).SetEquals(
+                    new[] { path, path + ".lock", other + ".lock" }), "failed write removes temp");
+                child.StandardInput.WriteLine("release");
+                Check(Next() == "released", "child released lock");
+                DescriptorFile.Write(path, "parent");
+                child.StandardInput.Close();
+                Check(child.WaitForExit(15000) && child.ExitCode == 0, "descriptor child completion");
+                Check(File.ReadAllText(path) == "parent", "exiting child keeps new owner's descriptor");
+                DescriptorFile.RemoveOwned();
+            }
+            finally
+            {
+                if (!child.HasExited) { child.Kill(); child.WaitForExit(); }
+            }
+            start.RedirectStandardInput = start.RedirectStandardOutput = false;
+            start.ArgumentList[^2] = "--descriptor-child";
+            using var last = Process.Start(start)!;
+            Check(last.WaitForExit(15000) && last.ExitCode == 0 && !File.Exists(path), "process exit fallback");
         }
         finally { dir.Delete(true); }
     }
 
     static void Main(string[] args)
     {
-        if (args is ["--descriptor-child", var path])
+        if (args is ["--descriptor-child" or "--descriptor-holder", var path])
         {
             DescriptorFile.Write(path, "child");
             Check(File.ReadAllText(path) == "child", "child published");
+            if (args[0] == "--descriptor-holder")
+            {
+                using (File.Open(path + ".lock", FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+                {
+                    Console.WriteLine("locked");
+                    Console.ReadLine();
+                }
+                Console.WriteLine("released");
+                Console.ReadLine();
+            }
             return;
         }
         TestDescriptor();

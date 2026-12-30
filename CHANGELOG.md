@@ -2,6 +2,11 @@
 
 **English** · [Русский](CHANGELOG.ru.md)
 
+## 1.1.15
+
+- Fixed startup on Unix when the runtime cannot create a named mutex (#15, #16). Instances coordinate through an empty lock file beside the connection file. A closing game still leaves another instance's connection intact.
+- A missing relic or a reward that fails while loading its display details no longer breaks the entire `quests` list (#17). The bridge skips that choice, preserves the original indices of the others and refuses the invalid choice before changing the quest.
+
 ## 1.1.14
 
 - On normal exit, the bridge removes its connection file so tools stop trying to reach a closed game. If another instance has replaced the file, it keeps its connection.

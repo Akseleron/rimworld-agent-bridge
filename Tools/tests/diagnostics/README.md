@@ -6,11 +6,23 @@ Offline state, pagination, redaction and bounded storage checks:
 dotnet run --project Tools/tests/diagnostics/DiagnosticsTests.csproj -c Release
 ```
 
+The descriptor tests run two processes, check lock contention and verify that an older process cannot delete a newer connection. On Linux with Bubblewrap, the following additional check leaves only the test directory writable. It reproduces the named mutex failure on affected runtimes with 1.1.14 and must succeed with 1.1.15.
+
+```sh
+set -e
+work=$(mktemp -d "$PWD/Tools/tests/diagnostics/bin/descriptor.XXXXXXXX")
+bwrap --ro-bind / / --bind "$work" "$work" --tmpfs /tmp --remount-ro /tmp -- \
+  "$PWD/Tools/tests/diagnostics/bin/Release/net10.0/DiagnosticsTests" --descriptor-child "$work/descriptor.json"
+test ! -e "$work/descriptor.json"
+test -f "$work/descriptor.json.lock" && test ! -s "$work/descriptor.json.lock"
+```
+
 Main-menu integration checks (running RimWorld, explicit Power permission):
 
 ```sh
 python3 Tools/tests/test_diagnostics_live.py
 python3 Tools/tests/test_operations_live.py
+python3 Tools/tests/test_command_regressions_live.py
 ```
 
 The profiler test compiles the current profiling sources into an isolated validation namespace. It temporarily patches native tick methods and a throwing fixture, verifies recording, exception propagation, deadline stop and removal of its own Harmony owner. It does not load a save or advance the game. This is hook/lifecycle evidence, not colony performance evidence.

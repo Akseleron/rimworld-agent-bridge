@@ -470,7 +470,31 @@ namespace AgentBridge
             return Find.ResearchManager.GetProject()?.defName ?? "none";
         }
 
-        internal static IEnumerable<Reward> VisibleRewards(QuestPart_Choice.Choice choice) => choice.rewards.Where(r => r.StackElements.Any());
+        // Choose обращается к частям всех вариантов, в том числе отклонённых.
+        internal static bool RequiresManualChoice(List<QuestPart_Choice> groups) =>
+            groups.Count > 1 || groups.Any(g => g.choices == null ||
+                g.choices.Any(c => c?.questParts == null || c.questParts.Contains(null)));
+
+        internal static IReadOnlyList<Reward> VisibleRewards(QuestPart_Choice.Choice choice)
+        {
+            if (choice.rewards == null) return Array.Empty<Reward>();
+            var visible = new List<Reward>();
+            foreach (var reward in choice.rewards)
+            {
+                if (reward == null || reward is Reward_RelicInfo { relic: null }) return Array.Empty<Reward>();
+                try
+                {
+                    // Как в DoRewards, проверяем весь стек. Ошибка возможна и после первого MoveNext.
+                    if (reward.StackElements.Count() > 0) visible.Add(reward);
+                }
+                catch (Exception)
+                {
+                    // Нельзя разрешать необратимый Choose для частично прочитанного варианта.
+                    return Array.Empty<Reward>();
+                }
+            }
+            return visible;
+        }
 
         internal static bool RequiresAccepter(Quest quest, QuestPart_Choice group, QuestPart_Choice.Choice chosen)
         {
@@ -488,8 +512,8 @@ namespace AgentBridge
             if (q.State != QuestState.NotYetAccepted) throw new CommandError("quest is " + q.State);
             var can = QuestUtility.CanAcceptQuest(q);
             if (!can.Accepted) throw new CommandError("cannot accept: " + (can.Reason ?? "requirements not met"));
-            var groups = q.PartsListForReading.OfType<QuestPart_Choice>().ToList();
-            if (groups.Count > 1) throw new CommandError("multiple reward groups; accept this quest in the game");
+            var groups = q.PartsListForReading.OfType<QuestPart_Choice>().Take(2).ToList();
+            if (RequiresManualChoice(groups)) throw new CommandError("multiple or incomplete reward groups; accept this quest in the game");
             var group = groups.FirstOrDefault();
             QuestPart_Choice.Choice? chosen = null;
             if (group != null)
@@ -498,7 +522,7 @@ namespace AgentBridge
                     throw new CommandError("choose a reward with choice=<index>; see quests");
                 if (!int.TryParse(a.Str("choice") ?? "0", out int index)) throw new CommandError("choice must be a zero-based integer");
                 chosen = group.choices.ElementAtOrDefault(index);
-                if (chosen == null || !VisibleRewards(chosen).Any())
+                if (chosen == null || VisibleRewards(chosen).Count == 0)
                     throw new CommandError("no such reward choice; see quests");
             }
             else if (a.Has("choice")) throw new CommandError("this quest has no reward choices");
