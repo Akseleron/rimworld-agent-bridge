@@ -3,6 +3,8 @@
 Manual tool loop on the Messages API: append-only history (thinking and compaction blocks are passed back
 unchanged), server-side compaction for long games and automatic prompt caching."""
 
+import json
+
 MODEL = 'claude-opus-5-5'
 
 
@@ -48,7 +50,7 @@ def loop(a, log, prompt, tool_desc, tool_schema, run_tool, client=None, max_idle
         for c in calls[:a.steps - steps]:
             inp = c.input if c.name == 'rimworld' and isinstance(c.input, dict) else {}
             out = run_tool(inp.get('cmd'), inp.get('args'), 'agent:' + model)
-            log('tool', cmd=inp.get('cmd'), args=inp.get('args'), result=out)
-            results.append({'type': 'tool_result', 'tool_use_id': c.id, 'content': out, 'is_error': '"ok":false' in out[:20]})
+            results.append({'type': 'tool_result', 'tool_use_id': c.id, 'content': out,
+                            'is_error': json.loads(out).get('ok') is not True})
             steps += 1
         messages.append({'role': 'user', 'content': results})   # all results of one turn in a single message

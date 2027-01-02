@@ -82,4 +82,7 @@
   <AB_TpsOff>TPS: collection off</AB_TpsOff>
   <AB_TpsValue>Observed throughput: {0} ticks/s (wall clock)</AB_TpsValue>
   <AB_TpsLocal>Stored locally only. Profiled intervals are marked.</AB_TpsLocal>
+  <AB_MenuUnavailable>Menü kullanılamıyor. Seçimi ve geçerli haritayı kontrol edin.</AB_MenuUnavailable>
+  <AB_DebugRejected>Hata ayıklama işlemi başarısız oldu. Önce oyunun durumunu kontrol edin.</AB_DebugRejected>
+  <AB_TrainingCheck>Eğitim sekmesini kontrol edin. Bazı seçimler değişmiş olabilir.</AB_TrainingCheck>
 </LanguageData>

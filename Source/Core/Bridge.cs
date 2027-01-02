@@ -12,19 +12,10 @@ using Verse;
 namespace AgentBridge
 {
     /// <summary>A command that completes on a later frame. Poll returns null until done.</summary>
-    public sealed class Pending
+    public sealed partial class Pending
     {
-        private readonly Func<object?> poll, onTimeout;
-        public readonly float Deadline;
-        public readonly double Seconds;
-        public Func<string?>? ObserveAfterReply;
         public Pending(Func<object?> poll, double seconds, Func<object?> onTimeout)
-        {
-            this.poll = poll; this.onTimeout = onTimeout; Seconds = seconds; Deadline = Time.realtimeSinceStartup + (float)seconds;
-        }
-        public object? Poll() => poll();
-        public object? OnTimeout() => onTimeout();
-        internal void Cancel() { try { onTimeout(); } catch { } }
+            : this(poll, seconds, onTimeout, Time.realtimeSinceStartup) { }
     }
 
     public sealed class ClientInfo
@@ -41,6 +32,7 @@ namespace AgentBridge
         public string Agent = "", Command = "";
         public double Ms;
         internal RequestTiming Timing;
+        internal Operations.Entry? Operation;
         public bool Ok;
         public string? Error;
     }
@@ -50,13 +42,14 @@ namespace AgentBridge
     [StaticConstructorOnStartup]
     public static class Bridge
     {
-        public const string Version = "1.1.15";
+        public const string Version = "1.2.0";
         public const string Protocol = "rwb-1";
         private static readonly Queue<Request> queue = new Queue<Request>();
         private static readonly List<Request> waiting = new List<Request>();
         private static Server? server;
         private static string token = "";
         private static int lastPumpFrame = -1;
+        private static bool pumping;
         // Bumped on every stop: requests from a stopped server are answered with an error, never run.
         private static volatile int generation;
         internal static string? LastSave;
@@ -138,11 +131,36 @@ namespace AgentBridge
 
         public static void Stop()
         {
+            Guided.Clear();
             Profiler.Stop("server-stopped");
             lock (queue) generation++;
             ClientKeys.Clear();
             server?.Stop(); server = null;
-            DescriptorFile.RemoveOwned();
+            // Stop может быть вызван из чужого обработчика прямо во время Pump.
+            try { if (!pumping) FinishStoppedRequests(); }
+            finally { DescriptorFile.RemoveOwned(); }
+        }
+
+        private static void FinishStoppedRequests()
+        {
+            Operations.StopWatching();
+            lock (queue)
+            {
+                int count = queue.Count;
+                while (count-- > 0)
+                {
+                    var queued = queue.Dequeue();
+                    if (queued.Generation == generation) { queue.Enqueue(queued); continue; }
+                    queued.Result = ErrorJson("Agent Bridge server was stopped");
+                    queued.Done.Set();
+                }
+            }
+            var stopped = waiting.Where(w => w.Generation != generation).ToArray();
+            waiting.RemoveAll(w => w.Generation != generation);
+            foreach (var request in stopped)
+            {
+                Finish(request, request.Pending!.Abort(request.Operation, "Agent Bridge server was stopped"));
+            }
         }
 
         /// <summary>New token, all agents disconnected. A disabled server stays off.</summary>
@@ -202,19 +220,17 @@ namespace AgentBridge
                 agent = grant.Profile + "-" + grant.Id.Substring(0, 8);
             }
             var request = new Request(new Args(raw), agent, session) { Grant = grant };
-            double timeout;
-            try { timeout = request.Args.Timeout; } catch (Exception e) { return (400, ErrorJson(e.Message)); }
+            try { request.Timeout = request.Args.EffectiveTimeout; } catch (Exception e) { return (400, ErrorJson(e.Message)); }
             lock (queue)
             {
                 if (session != generation) return (503, ErrorJson("Agent Bridge server was stopped"));
                 queue.Enqueue(request);
             }
-            // Waiting commands may set a longer deadline than the requested timeout (newgame waits at least 600 s).
-            var waited = Stopwatch.StartNew();
+            // Очередь и выполнение делят один срок. Оставляем время для доставки ответа.
             while (!request.Done.WaitOne(TimeSpan.FromSeconds(1)))
             {
-                if (waited.Elapsed.TotalSeconds < Math.Max(timeout, Volatile.Read(ref request.PendingSeconds)) + 15) continue;
-                request.Cancelled = true;  // the event stays alive: the main thread may still finish it
+                if (request.Elapsed < request.Budget + 15) continue;
+                request.TransportExpired = true;
                 return (504, ErrorJson("main thread did not answer (game loading, frozen or minimized?)"));
             }
             request.Done.Close();
@@ -230,12 +246,27 @@ namespace AgentBridge
         }
 
         // ---------- main thread ----------
-        private static readonly HashSet<string> LoadSafe = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "state", "help", "feed", "wait", "perf", "mods", "patches", "windows", "capabilities", "operations", "errors", "profile" };
+        // Предыдущая команда в этом же кадре могла запустить загрузку.
+        private static DispatchDecision CheckDispatch(Args args) =>
+            DispatchPolicy.Check(args.Cmd, LongEventHandler.AnyEventNowOrWaiting);
 
         internal static void Pump()
         {
             if (Time.frameCount == lastPumpFrame) return;
             lastPumpFrame = Time.frameCount;
+            int session = generation;
+            pumping = true;
+            try { PumpCore(); }
+            finally
+            {
+                pumping = false;
+                if (session != generation) FinishStoppedRequests();
+            }
+        }
+
+        private static void PumpCore()
+        {
+            Guided.Pump();
             Feed.PollFallback();
             Profiler.Pump();
             Operations.Pump();
@@ -244,33 +275,13 @@ namespace AgentBridge
             for (int i = waiting.Count - 1; i >= 0; i--)
             {
                 var w = waiting[i];
-                string? reason = w.Cancelled ? "client disconnected" :
-                    w.Grant != null && !ClientKeys.Valid(w.Grant) ? "client key expired or revoked" :
-                    w.Generation != generation ? "Agent Bridge server was stopped" :
+                string? reason = Pending.StopReason(w.Generation, generation, w.Grant) ??
                     CheckFairPlay(w.Args) ?? Denied(Registry.Commands[w.Args.Cmd].Access);
-                var pending = w.Pending!;
-                object? result;
-                if (reason != null)
-                {
-                    Operations.Finish(w.Operation, "cancelled", reason);
-                    pending.Cancel();
-                    result = new CommandError(reason);
-                }
-                else
-                {
-                    try { result = pending.Poll(); }
-                    catch (Exception error) { pending.Cancel(); result = new CommandError(error.Message); }
-                    if (result == null && Time.realtimeSinceStartup > pending.Deadline)
-                    {
-                        Operations.Finish(w.Operation, "timed-out", "confirmation deadline exceeded; game action may still complete");
-                        try { result = pending.OnTimeout() ?? new CommandError("command timed out"); }
-                        catch (Exception error) { result = new CommandError(error.Message); }
-                    }
-                }
+                var result = w.Pending!.Advance(w.Operation, reason, Time.realtimeSinceStartup,
+                    w.TransportExpired || w.Elapsed >= w.Budget);
                 if (result != null) { waiting.RemoveAt(i); Finish(w, result); }
             }
             lock (queue) if (queue.Count == 0) return;
-            bool loading = LongEventHandler.AnyEventNowOrWaiting;
             var clock = Stopwatch.StartNew();
             var deferred = new List<Request>();
             // Time budget instead of a count: many cheap queries finish in one frame, heavy ones yield.
@@ -278,16 +289,21 @@ namespace AgentBridge
             {
                 Request request;
                 lock (queue) { if (queue.Count == 0) break; request = queue.Dequeue(); }
-                if (request.Cancelled) continue;
-                if (request.Generation != generation) { Finish(request, new CommandError("Agent Bridge server was stopped")); continue; }
-                if (request.Grant != null && !ClientKeys.Valid(request.Grant))
+                if (request.TransportExpired) continue;
+                if (Pending.StopReason(request.Generation, generation, request.Grant) is string reason)
                 {
-                    Finish(request, new CommandError("client key expired or revoked"));
+                    Finish(request, new CommandError(reason));
                     continue;
                 }
-                if (loading && !LoadSafe.Contains(request.Args.Cmd)) { deferred.Add(request); continue; }
+                if (request.Elapsed >= request.Timeout)
+                {
+                    Finish(request, new CommandError("deadline exceeded in queue; command not run"));
+                    continue;
+                }
+                var decision = CheckDispatch(request.Args);
+                if (decision == DispatchDecision.Defer) { deferred.Add(request); continue; }
                 request.Started = Stopwatch.GetTimestamp();
-                object? result = Execute(request.Args);
+                object? result = Execute(request.Args, decision, request);
                 request.Dispatched = Stopwatch.GetTimestamp();
                 if (result is Pending pending)
                 {
@@ -310,14 +326,30 @@ namespace AgentBridge
             return required && !Settings.fairPlay ? "fair-play mode is required for this request" : null;
         }
 
-        /// <summary>Runs one command with access checks. Also used by batch.</summary>
-        internal static object? Execute(Args a)
+        internal static object? ExecuteBatchItem(Args a) => Execute(a, CheckDispatch(a));
+
+        private static object? Execute(Args a, DispatchDecision decision, Request? request = null)
         {
             if (!Registry.Commands.TryGetValue(a.Cmd, out var cmd)) return new CommandError("unknown cmd '" + a.Cmd + "'; try help");
             if (a.Bool("requireCore", false) && !cmd.BuiltIn)
                 return new CommandError("this request requires a built-in command");
             if ((CheckFairPlay(a) ?? Denied(cmd.Access)) is string why) return new CommandError(why);
-            try { return cmd.Run(a); }
+            if (decision == DispatchDecision.TransitionBusy)
+                return new CommandError("game setup or load already in progress; check operations before retrying");
+            if (decision == DispatchDecision.Defer)
+                return new CommandError("game started loading during batch; command not run");
+            try
+            {
+                if (a.Raw.ContainsKey("guided") && cmd.Name is ("state" or "care" or "draft" or "verify"))
+                {
+                    if (a.Get("guided") is not "ax2" || a.Cmd != cmd.Name)
+                        return new CommandError("invalid_guided_request");
+                    if (request == null || !cmd.BuiltIn || !Settings.fairPlay)
+                        return new CommandError("guided_requires_direct_fair_play");
+                    return new { guided = Guided.Run(a, request.Grant) };
+                }
+                return cmd.Run(a);
+            }
             catch (CommandError e) { return e; }
             catch (Exception e)
             {
@@ -333,6 +365,9 @@ namespace AgentBridge
                 Log.Warning("[AgentBridge] " + a.Cmd + ": " + inner);
                 return new CommandError(inner.GetType().Name + ": " + inner.Message);
             }
+            // В одном кадре две команды могут сменить карту и вернуть прежнюю.
+            // Сверяем её и после каждого элемента batch, даже при исключении.
+            finally { Guided.Pump(); }
         }
 
         public static string? Denied(Access access)
@@ -352,6 +387,12 @@ namespace AgentBridge
         {
             long finishing = Stopwatch.GetTimestamp();
             string? error = (result as CommandError)?.Message;
+            try
+            {
+                request.Result = error != null ? "{\"ok\":false,\"error\":" + Json.Write(error) + (request.Operation == null ? "" : ",\"operation\":" + request.Operation.id) + "}"
+                    : "{\"ok\":true,\"result\":" + Json.Write(result, request.Args.Fields) + (request.Operation == null ? "" : ",\"operation\":" + request.Operation.id) + "}";
+            }
+            catch (Exception e) { error = "serialize: " + e.Message; Operations.Finish(request.Operation, "error", "response serialization failed"); request.Result = ErrorJson(error); }
             if (request.Operation is Operations.Entry operation && operation.state == "running")
             {
                 string? blocked = null;
@@ -360,14 +401,8 @@ namespace AgentBridge
                 Operations.Finish(operation, error != null ? "error" : blocked != null ? "waiting-confirmation" : "completed", blocked);
                 if (blocked != null && request.Pending?.ObserveAfterReply != null) Operations.Watch(operation, request.Pending.ObserveAfterReply);
             }
-            try
-            {
-                request.Result = error != null ? "{\"ok\":false,\"error\":" + Json.Write(error) + (request.Operation == null ? "" : ",\"operation\":" + request.Operation.id) + "}"
-                    : "{\"ok\":true,\"result\":" + Json.Write(result, request.Args.Fields) + (request.Operation == null ? "" : ",\"operation\":" + request.Operation.id) + "}";
-            }
-            catch (Exception e) { error = "serialize: " + e.Message; Operations.Finish(request.Operation, "error", "response serialization failed"); request.Result = ErrorJson(error); }
             var timing = RequestTiming.Measure(request.Created, request.Started, request.Dispatched, finishing, Stopwatch.GetTimestamp());
-            Record(request.Agent, request.Args.Cmd, timing, error);
+            Record(request.Agent, request.Args.Cmd, timing, error, request.Operation);
             request.Done.Set();
         }
 
@@ -378,13 +413,13 @@ namespace AgentBridge
             return RequestTiming.Summary(RecentLog.Select(entry => entry.Timing), queued, waiting.Count);
         }
 
-        private static void Record(string agent, string cmd, RequestTiming timing, string? error)
+        private static void Record(string agent, string cmd, RequestTiming timing, string? error, Operations.Entry? operation)
         {
             var now = DateTime.Now;
             if (!Clients.TryGetValue(agent, out var c)) Clients[agent] = c = new ClientInfo { Name = agent, FirstSeen = now };
             c.Requests++; if (error != null) c.Errors++;
             c.LastSeen = now; c.LastCommand = cmd;
-            RecentLog.Add(new LogEntry { Time = now, Agent = agent, Command = cmd, Ms = timing.TotalMs, Timing = timing, Ok = error == null, Error = error });
+            RecentLog.Add(new LogEntry { Time = now, Agent = agent, Command = cmd, Ms = timing.TotalMs, Timing = timing, Operation = operation, Ok = error == null, Error = error });
             if (RecentLog.Count > 200) RecentLog.RemoveRange(0, RecentLog.Count - 200);
             Telemetry.CountCommand(cmd, error == null);
         }
@@ -399,7 +434,10 @@ namespace AgentBridge
             public readonly ManualResetEvent Done = new ManualResetEvent(false);
             public string? Result;
             public readonly int Generation;
-            public volatile bool Cancelled;
+            public volatile bool TransportExpired;
+            public double Timeout;
+            public double Budget => Math.Max(Timeout, Volatile.Read(ref PendingSeconds));
+            public double Elapsed => Stopwatch.GetElapsedTime(Created).TotalSeconds;
             public Pending? Pending;
             public Operations.Entry? Operation;
             public double PendingSeconds;  // written on the main thread, read by the waiting socket thread

@@ -9,6 +9,10 @@ Steam Workshop id 3828798135 (About/PublishedFileId.txt). English mod name "Agen
   Do not start the game or click while the user uses the desktop (DP-3).
 - Offline checks: `python Tools/check_languages.py`, `python -m unittest discover -s Tools/tests` (live tests must be opt-in),
   `dotnet run --project Tools/tests/status`, `dotnet run --project Tools/tests/diagnostics`.
+- The mod and test projects target `net10.0`. SDK 11 can build them with .NET 10 reference packs.
+  Standalone tests need a matching runtime. Check `dotnet --list-runtimes` on the host used for tests,
+  including child processes. Record the actual runtime. A major roll-forward to .NET 11 only tests .NET 11.
+  RimWorld uses its own bundled runtime. Keep the mod target unchanged.
 - Live tests only with explicit permission: `Tools/rwb_smoke.py` (quicktest colony, Dev mode on, fair play off), `Tools/rwb_playtest.py`
   (fair play, from main menu), `Tools/tests/test_agent_loop.py`.
 - Check actual game settings first. Only with explicit permission, edit Config/Prefs.xml and

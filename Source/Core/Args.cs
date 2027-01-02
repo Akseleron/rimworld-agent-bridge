@@ -6,12 +6,6 @@ using Verse;
 
 namespace AgentBridge
 {
-    /// <summary>Thrown for expected, user-facing failures: becomes {"ok":false,"error":...} without a log stack.</summary>
-    public sealed class CommandError : Exception
-    {
-        public CommandError(string message) : base(message) { }
-    }
-
     /// <summary>Typed view over a JSON request object. Accepts numbers given as strings so CLI input stays forgiving.</summary>
     public sealed class Args
     {
@@ -83,6 +77,8 @@ namespace AgentBridge
 
         /// <summary>Deadline in seconds for waiting commands; the HTTP layer waits a little longer.</summary>
         public double Timeout => Clamp(Get("timeout") switch { long l => l, double x => x, string s when double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out var t) => t, null => 60, _ => throw new CommandError("'timeout' must be a number of seconds") }, 1, 900);
+
+        internal double EffectiveTimeout => Pending.EffectiveTimeout(Cmd, Timeout);
 
         public static double Clamp(double v, double lo, double hi) => double.IsNaN(v) || v < lo ? lo : v > hi ? hi : v;
         public static int Clamp(int v, int lo, int hi) => v < lo ? lo : v > hi ? hi : v;

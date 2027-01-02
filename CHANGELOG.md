@@ -2,6 +2,23 @@
 
 **English** · [Русский](CHANGELOG.ru.md)
 
+## 1.2.0
+
+- Check the Training tab for a colony animal with `animal-training` and update its wish list with `animal-training-set` (#19). The game handles prerequisites. Learned skills are preserved. The scoped client profiles keep their existing command lists.
+- A failed right-click menu lookup now reports an unavailable menu and restores the previous menu context (#20). A valid empty menu still returns an empty list.
+- If a direct debug action throws `InvalidOperationException`, the bridge reports an uncertain outcome without forwarding the exception as a bridge crash (#18). Check the game before taking another action.
+- In the MCP tool `rimworld`, put command parameters inside `args`, for example `{"cmd":"state","args":{"fields":["programState"]}}`. Extra fields beside `cmd` and `args` now return `-32602` before the call reaches the game. The updated examples show the separate, flat HTTP format.
+- In `--guided` and `--compact`, a missing or invalid `verify` tick or one earlier than `care` means `outcome_unknown`. Check with the player and do not repeat the order. A valid `satisfied=false` means the requested state was absent when checked.
+- Run `python3 Tools/rwb.py --context` with Fair play enabled to see the connection profile, bridge version, current map and pause state. At the main menu the response explains why orders are unavailable.
+- MCP clients can opt into `--guided` or use `--profile observer --compact` for a small read-only tool set. The new tools return structured results and matching JSON text. The existing `rimworld` tool remains available.
+- With the player's approval, a player session can check food and injuries, inspect a colonist, issue one draft or undraft order while paused and verify the result. The bridge discards stale observations when commands switch maps, even on a round trip in the same frame.
+- Reading the new-game screens no longer runs the game's Next checks. Setup reports missing choices and supports both save modes. Choose `reload` or `commitment` explicitly when needed. A warning about a nearby settlement still waits for a decision.
+- Expired requests stop before the next pending step. Conflicting colony creation and load requests are refused while another transition is active. Incomplete HTTP requests are discarded.
+- MCP can cancel a queued tool call. An action already sent to the game may still finish. After a lost reply, check the result before making another decision. The client never automatically resends the order.
+- The bundled agent clients keep oversized replies valid JSON and stop dependent actions when an outcome is uncertain.
+
+Update the mod and its Tools folder together, then restart RimWorld and reconnect your MCP client.
+
 ## 1.1.15
 
 - Fixed startup on Unix when the runtime cannot create a named mutex (#15, #16). Instances coordinate through an empty lock file beside the connection file. A closing game still leaves another instance's connection intact.

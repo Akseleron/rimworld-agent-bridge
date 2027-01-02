@@ -6,7 +6,7 @@ using System.Text.Json;
 using System.Threading.Tasks;
 using AgentBridge;
 
-static class Tests
+static partial class Tests
 {
     static int passed;
     static void Check(bool ok, string message) { if (!ok) throw new Exception(message); passed++; }
@@ -81,8 +81,12 @@ static class Tests
         var (token, grant) = ClientKeys.Issue("observer", 1);
         Check(ClientKeys.Resolve(token) == grant && ClientKeys.Resolve("unknown") == null, "key resolution");
         Check(ClientKeys.Allows(grant, "care") && !ClientKeys.Allows(grant, "tick"), "observer restriction");
+        Check(!ClientKeys.Allows(grant, "draft") && !ClientKeys.Allows(grant, "Draft") &&
+            !ClientKeys.Allows(grant, "batch"), "observer cannot dispatch orders");
         var player = ClientKeys.Issue("player", 1).grant;
         Check(ClientKeys.Allows(player, "draft"), "player orders");
+        foreach (string cmd in new[] { "newgame", "newgame-open", "page", "page-set", "page-next" })
+            Check(!ClientKeys.Allows(player, cmd) && !ClientKeys.Allows(grant, cmd), "no setup via scoped key: " + cmd);
         foreach (string cmd in new[] { "exec", "telemetry", "batch", "quit", "load", "client-key", "custom" })
             Check(!ClientKeys.Allows(player, cmd), "restricted command " + cmd);
         Check(ClientKeys.Revoke(grant.Id) && !ClientKeys.Valid(grant) && ClientKeys.Valid(player), "individual revocation");
@@ -101,6 +105,239 @@ static class Tests
         var next = Read("map", prior);
         Check(next.GetProperty("removed")[0].GetString() == "a" && next.GetProperty("changed").GetProperty("b").GetInt32() == 3, "delta update and removal");
         Check(Read("other", prior).GetProperty("reset").GetBoolean(), "map change");
+    }
+
+    static void TestDeadlines()
+    {
+        foreach (var (cmd, floor) in new[] { ("NeWgAmE", 600), ("PAGE-next", 300), ("quickTEST", 300), ("tick", 1) })
+        {
+            Check(Pending.EffectiveTimeout(cmd, 1) == floor, "short timeout: " + cmd);
+            Check(Pending.EffectiveTimeout(cmd, 60) == Math.Max(60, floor), "default timeout: " + cmd);
+            Check(Pending.EffectiveTimeout(cmd, 900) == 900, "long timeout: " + cmd);
+        }
+
+        float clock = 10;
+        int polls = 0, cleanups = 0;
+        var op = Operations.Start("newgame");
+        var pending = new Pending(() => { polls++; return null; }, 600, () => { cleanups++; return "timeout"; }, clock);
+        clock += 599;
+        Check(pending.Advance(op, null, clock, false) == null && polls == 1, "can poll before deadline");
+        clock++;
+        Check(pending.Advance(op, null, clock, false) is "timeout" && polls == 1, "no action at deadline");
+        Check(op.state == "timed-out" && op.outcomeUnknown, "generation may still finish");
+        pending.Abort(op, "server stopped");
+        Operations.Finish(op, "error");
+        Check(cleanups == 1 && op.state == "timed-out", "late stop or serialization failure cannot replace timeout");
+
+        op = Operations.Start("save");
+        pending = new Pending(() => { polls++; return "saved"; }, 30, () => { cleanups++; return null; }, clock);
+        Check(pending.Advance(op, null, clock + 1, true) is CommandError && polls == 1, "queue time consumes budget");
+        Check(op.state == "timed-out" && Snapshot(Operations.Read(op.id)).GetProperty("entries")[0]
+            .GetProperty("outcomeUnknown").GetBoolean(), "late save outcome not inferred");
+
+        var grant = ClientKeys.Issue("player", 1).grant;
+        Check(Pending.StopReason(4, 4, grant) == null, "valid grant and session");
+        ClientKeys.Revoke(grant.Id);
+        op = Operations.Start("tick");
+        pending = new Pending(() => { polls++; return null; }, 2, () => { cleanups++; return null; }, clock);
+        var reason = Pending.StopReason(4, 4, grant);
+        Check(reason != null && pending.Advance(op, reason, clock + 3, true) is CommandError, "revocation before deadline handling");
+        Check(op.state == "cancelled" && !op.outcomeUnknown && polls == 1 && cleanups == 3, "stop tick once");
+        Check(Pending.StopReason(4, 5, grant) == Pending.StopReason(4, 5, null), "shutdown precedes key check");
+
+        op = Operations.Start("load");
+        pending = new Pending(() => { polls++; return null; }, 30, () => { cleanups++; return null; }, clock);
+        pending.Advance(op, Pending.StopReason(4, 5, null), clock, false);
+        pending.Advance(op, null, clock, false);
+        Check(op.state == "error" && op.outcomeUnknown && polls == 1 && cleanups == 4, "shutdown cannot undo load");
+        op = Operations.Start("load");
+        Operations.Finish(op, "waiting-confirmation");
+        Operations.Watch(op, () => { polls++; return "completed"; });
+        Operations.StopWatching();
+        Operations.Pump();
+        Check(op.outcomeUnknown && op.observe == null && polls == 1, "shutdown stops post-reply observation");
+        op = Operations.Start("LOAD");
+        Operations.Finish(op, "waiting-confirmation");
+        Operations.Watch(op, () => "cancelled");
+        Operations.Pump();
+        Check(op.state == "error" && op.outcomeUnknown, "closed load dialog does not prove cancellation");
+
+        op = Operations.Start("exec");
+        pending = new Pending(() => throw new Exception("fixture"), 1,
+            () => { cleanups++; throw new Exception("cleanup"); }, clock);
+        Check(pending.Advance(op, null, clock, false) is CommandError && op.state == "error", "poll and cleanup errors contained");
+        Check(pending.OnTimeout() == null && cleanups == 5 && !op.detail!.Contains("fixture"), "failed cleanup once, private detail");
+        op = Operations.Start("load");
+        pending = new Pending(() => { polls++; return "late"; }, 1,
+            () => { cleanups++; throw new Exception("timeout handler"); }, clock);
+        Check(pending.Advance(op, null, clock + 2, false) is CommandError && polls == 1, "late poll suppressed");
+        Check(pending.OnTimeout() == null && cleanups == 6 && op.state == "timed-out", "timeout handler failure contained once");
+        op = Operations.Start("wait");
+        pending = new Pending(() => "ready", 5, () => { cleanups++; return null; }, clock);
+        Check(pending.Advance(op, null, clock, false) is "ready" && pending.OnTimeout() == null && cleanups == 6,
+            "successful completion disarms cleanup");
+        Operations.Finish(op, "completed");
+    }
+
+    static void TestDispatch()
+    {
+        int starts = 0;
+        bool loading = false;
+        Operations.Entry? current = null;
+        DispatchDecision Send(string command)
+        {
+            var decision = DispatchPolicy.Check(command, loading);
+            if (decision == DispatchDecision.Run)
+            {
+                starts++;
+                current = Operations.Start(command);
+                loading = true;
+            }
+            return decision;
+        }
+
+        Check(Send("quicktest") == DispatchDecision.Run, "first generation starts");
+        Check(Send("QUICKTEST") == DispatchDecision.TransitionBusy && starts == 1, "no second generation in frame");
+        Check(DispatchPolicy.Check("care", loading) == DispatchDecision.Defer, "later map read waits for load");
+        Check(DispatchPolicy.Check("state", loading) == DispatchDecision.Run, "state remains available");
+        Check(DispatchPolicy.Check("operations", loading) == DispatchDecision.Run, "operation remains observable");
+        Operations.Finish(current, "cancelled");
+        Check(Send("load") == DispatchDecision.Defer && starts == 1, "engine still loading after cancellation");
+        loading = false;
+        Check(Send("newgame") == DispatchDecision.Run, "can start again when idle");
+        loading = false;
+        foreach (var command in new[] { "newgame", "page-set", "page-next", "newgame-open", "load", "quicktest" })
+            Check(Send(command) == DispatchDecision.TransitionBusy && starts == 2, "setup page conflict: " + command);
+        Operations.Finish(current, "error");
+        Check(Send("page-next") == DispatchDecision.Run, "page navigation after setup error");
+        Operations.Finish(current, "timed-out");
+        Check(DispatchPolicy.Check("page-set", false) == DispatchDecision.Run, "manual setup after timeout");
+    }
+
+    static void TestOrderContexts()
+    {
+        var contexts = new OrderContexts();
+        var game = new object();
+        var world = new object();
+        var map = new object();
+        var ticks = new object();
+        var actor = new object();
+        void Sync(int tick = 4, double now = 0, int id = 0) => contexts.Sync(game, world, map, ticks, id, tick, now);
+        Sync();
+        var key = contexts.Issue("owner", 0);
+        var entry = contexts.Find(key, "owner")!;
+        Check(contexts.Find(key, "other") == null, "receipt belongs to the issuing credential");
+        Check(!entry.Claim(4, "p", actor, false, true), "care is required");
+        entry.Observe(4, "p", actor, false);
+        Check(!entry.Claim(5, "p", actor, false, true), "changed tick");
+        Check(!entry.Claim(4, "p", new object(), false, true), "same ID different pawn");
+        Check(!entry.Claim(4, "p", actor, true, false), "draft status changed on pause");
+        Check(!entry.Claim(4, "p", actor, false, false), "no redundant order");
+        Check(entry.Claim(4, "p", actor, false, true), "one valid order");
+        Check(!entry.Claim(4, "p", actor, false, true) && !entry.Applied, "setter failure cannot replay");
+        Sync(5);
+        Check(contexts.Find(key, "owner") == entry, "verification outlives the observed tick");
+        Sync();
+        Check(contexts.Find(key, "owner") == null, "tick rewind");
+        // HTTP-запросы могут прийти вместе. Меняет игру только один исполнитель главного потока.
+        var otherActor = new object();
+        foreach (bool reverse in new[] { false, true })
+        {
+            key = contexts.Issue("owner", 0);
+            var first = contexts.Find(key, "owner")!;
+            var second = contexts.Find(key, "owner")!;
+            first.Observe(4, "p", actor, false);
+            first.Observe(4, "q", otherActor, false);
+            bool First() => contexts.Claim(key, first, 4, "p", actor, false, true, 0);
+            bool Second() => contexts.Claim(key, second, 4, "q", otherActor, false, true, 0);
+            bool won = reverse ? Second() : First();
+            bool replay = reverse ? First() : Second();
+            Check(won && !replay && first.Pawn == (reverse ? "q" : "p") && !first.Applied,
+                "one winner even if the first setter never returned");
+        }
+        var initialMap = map;
+        key = contexts.Issue("owner", 0);
+        entry = contexts.Find(key, "owner")!;
+        entry.Observe(4, "p", actor, false);
+        map = new object();
+        Sync(id: 1);
+        map = initialMap;
+        Sync();
+        Check(contexts.Find(key, "owner") == null, "observed map switch and return cannot restore a context");
+        Check(!contexts.Claim(key, entry, 4, "p", actor, false, true, 0) && entry.Pawn == null,
+            "retaining a prior observation cannot authorize an order after returning to the same map");
+        var freshKey = contexts.Issue("owner", 0);
+        var fresh = contexts.Find(freshKey, "owner")!;
+        Check(freshKey != key && contexts.Find(freshKey, "other") == null &&
+            !contexts.Claim(freshKey, fresh, 4, "p", actor, false, true, 0),
+            "new context stays owner-bound and requires its own care");
+        fresh.Observe(4, "p", actor, false);
+        Check(contexts.Claim(freshKey, fresh, 4, "p", actor, false, true, 0),
+            "only a new observation can authorize a new attempt");
+        key = contexts.Issue("owner", 0);
+        entry = contexts.Find(key, "owner")!;
+        entry.Observe(4, "p", actor, false);
+        Check(contexts.Claim(key, entry, 4, "p", actor, false, true, 0), "attempt before reload");
+        entry.Applied = true;
+        game = new object();
+        world = new object();
+        ticks = new object();
+        map = new object();
+        Sync();
+        Check(contexts.Find(key, "owner") == null, "reload at same tick cannot confirm a previous attempt");
+        foreach (Action replace in new Action[] { () => game = new(), () => world = new(), () => map = new(), () => ticks = new() })
+        {
+            key = contexts.Issue("owner", 0);
+            replace();
+            Sync();
+            Check(contexts.Find(key, "owner") == null, "generation changed at identical map ID and tick");
+        }
+        key = contexts.Issue("owner", 0);
+        Sync(id: 1);
+        Check(contexts.Find(key, "owner") == null, "map number changed");
+        Sync();
+        key = contexts.Issue("owner", 0);
+        Sync(now: 120);
+        Check(!contexts.Active && contexts.Find(key, "owner") == null, "receipt expiry");
+        key = contexts.Issue("owner", 121);
+        for (int i = 0; i < 128; i++) contexts.Issue("owner", 121);
+        Check(contexts.Find(key, "owner") == null, "bounded observations");
+        contexts.Clear();
+        Check(!contexts.Active, "shutdown clears observations");
+        Sync();
+        key = contexts.Issue("owner", 0);
+        entry = contexts.Find(key, "owner")!;
+        entry.Observe(4, "p", actor, false);
+        Sync(now: 119);
+        Check(contexts.Claim(key, entry, 4, "p", actor, false, true, 119), "reserve before effect");
+        for (int i = 0; i < 256; i++) contexts.Issue("observer", 119);
+        Sync(now: 120);
+        Check(contexts.Find(key, "owner") == entry && contexts.Find(key, "observer") == null,
+            "observer reads cannot evict or disclose a receipt");
+        Check(!contexts.Claim(key, entry, 4, "p", actor, false, true, 120), "no replay after snapshot eviction");
+        for (int i = 1; i < OrderContexts.ReceiptLimit; i++)
+        {
+            string another = contexts.Issue("owner", 120);
+            var observed = contexts.Find(another, "owner")!;
+            observed.Observe(4, "p", actor, false);
+            if (!contexts.Claim(another, observed, 4, "p", actor, false, true, 120))
+                throw new Exception("could not fill receipt reserve");
+        }
+        string last = contexts.Issue("owner", 120);
+        var waiting = contexts.Find(last, "owner")!;
+        waiting.Observe(4, "p", actor, false);
+        bool rejected = false;
+        try { contexts.Claim(last, waiting, 4, "p", actor, false, true, 120); }
+        catch (CommandError e) when (e.Message == "receipt_capacity") { rejected = true; }
+        Check(rejected && waiting.Pawn == null && contexts.Find(key, "owner") == entry,
+            "full receipt reserve refuses before mutation");
+        Sync(now: 119 + OrderContexts.ReceiptLifetime);
+        Check(contexts.Find(key, "owner") == null && contexts.Claim(last, waiting, 4, "p", actor, false, true, 239),
+            "receipt expires from attempted action, slot reusable");
+        Sync(now: 241);
+        Check(contexts.Active && contexts.Find(last, "owner") == waiting, "receipt survives all observations");
+        contexts.Clear();
+        Check(!contexts.Active && contexts.Find(last, "owner") == null, "stop clears reserved receipts");
     }
 
     static void TestDescriptor()
@@ -184,7 +421,10 @@ static class Tests
             }
             return;
         }
+        TestHttp();
+        TestOrderContexts();
         TestDescriptor();
+        TestAnimalTraining();
         long second = System.Diagnostics.Stopwatch.Frequency;
         var time = RequestTiming.Measure(1, second+1, second*2+1, second*5+1, second*6+1);
         Check(time.TotalMs == 6000 && time.PendingMs == 3000 && time.QueueMs == 1000, "separate dispatch and pending");
@@ -231,6 +471,9 @@ static class Tests
             more = page.GetProperty("hasMore").GetBoolean();
         } while (more);
         Check(seen == 256, "pagination does not skip retained groups");
+        TestStoryteller();
+        TestDeadlines();
+        TestDispatch();
         var operation = Operations.Start("load");
         Check(operation.state == "running", "initial operation state");
         Operations.Finish(operation, "waiting-confirmation", "mod-mismatch");
@@ -238,8 +481,13 @@ static class Tests
         Operations.Watch(operation, () => accepted ? "completed" : null);
         Operations.Pump();
         Check(operation.state == "waiting-confirmation", "confirmation remains pending");
+        Check(DispatchPolicy.Check("load", false) == DispatchDecision.TransitionBusy, "no parallel load during confirmation");
+        Check(DispatchPolicy.Check("window", false) == DispatchDecision.Run, "can answer confirmation");
+        for (int i = 0; i < 120; i++) Operations.Start("pending");
+        Check(DispatchPolicy.Check("load", false) == DispatchDecision.TransitionBusy, "retain transition on journal overflow");
         accepted = true; Operations.Pump();
         Check(operation.state == "completed" && operation.observe == null, "confirmation observer completion");
+        Check(DispatchPolicy.Check("load", false) == DispatchDecision.Run, "release after confirmation");
         var timeout = Operations.Start("load");
         Operations.Watch(timeout, () => null); timeout.observationDeadline = DateTime.UtcNow.AddSeconds(-1);
         Operations.Pump();

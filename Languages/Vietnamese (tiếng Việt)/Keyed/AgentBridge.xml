@@ -82,4 +82,7 @@
   <AB_TpsOff>TPS: collection off</AB_TpsOff>
   <AB_TpsValue>Observed throughput: {0} ticks/s (wall clock)</AB_TpsValue>
   <AB_TpsLocal>Stored locally only. Profiled intervals are marked.</AB_TpsLocal>
+  <AB_MenuUnavailable>Không thể mở trình đơn. Hãy kiểm tra lựa chọn và bản đồ hiện tại.</AB_MenuUnavailable>
+  <AB_DebugRejected>Thao tác gỡ lỗi thất bại. Trước tiên hãy kiểm tra trạng thái trò chơi.</AB_DebugRejected>
+  <AB_TrainingCheck>Hãy kiểm tra thẻ huấn luyện. Một số lựa chọn có thể đã thay đổi.</AB_TrainingCheck>
 </LanguageData>

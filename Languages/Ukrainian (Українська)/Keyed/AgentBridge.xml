@@ -82,4 +82,7 @@
   <AB_TpsOff>TPS: collection off</AB_TpsOff>
   <AB_TpsValue>Observed throughput: {0} ticks/s (wall clock)</AB_TpsValue>
   <AB_TpsLocal>Stored locally only. Profiled intervals are marked.</AB_TpsLocal>
+  <AB_MenuUnavailable>Меню недоступне. Перевірте вибраних персонажів і поточну мапу.</AB_MenuUnavailable>
+  <AB_DebugRejected>Дія налагодження завершилася помилкою. Спершу перевірте стан гри.</AB_DebugRejected>
+  <AB_TrainingCheck>Перевірте вкладку дресирування. Деякі позначки могли змінитися.</AB_TrainingCheck>
 </LanguageData>

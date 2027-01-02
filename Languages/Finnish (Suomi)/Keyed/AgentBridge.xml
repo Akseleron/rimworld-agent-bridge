@@ -82,4 +82,7 @@
   <AB_TpsOff>TPS: collection off</AB_TpsOff>
   <AB_TpsValue>Observed throughput: {0} ticks/s (wall clock)</AB_TpsValue>
   <AB_TpsLocal>Stored locally only. Profiled intervals are marked.</AB_TpsLocal>
+  <AB_MenuUnavailable>Valikko ei ole käytettävissä. Tarkista valinta ja nykyinen kartta.</AB_MenuUnavailable>
+  <AB_DebugRejected>Virheenkorjaustoiminto epäonnistui. Tarkista ensin pelin tila.</AB_DebugRejected>
+  <AB_TrainingCheck>Tarkista koulutusvälilehti. Osa valinnoista on saattanut muuttua.</AB_TrainingCheck>
 </LanguageData>

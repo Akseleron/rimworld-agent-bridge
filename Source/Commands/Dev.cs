@@ -191,7 +191,15 @@ namespace AgentBridge
             if (node.settingsField != null) { node.action?.Invoke(); return new { setting = path, on = node.On }; }
             switch (node.actionType)
             {
-                case DebugActionType.Action: node.action(); break;
+                case DebugActionType.Action:
+                    try { node.action(); }
+                    catch (InvalidOperationException)
+                    {
+                        // Обработчик мог изменить игру до отказа. Не выдаём его сообщение или стек.
+                        throw new CommandError("debug_action_failed InvalidOperationException outcome_unknown " +
+                            "AB_DebugRejected".Translate());
+                    }
+                    break;
                 case DebugActionType.ToolMap: G.AtCell(G.Cell(a), () => { node.action(); return 0; }); break;
                 case DebugActionType.ToolMapForPawns:
                     var pawns = a.Has("pawn") ? G.Pawns(a, "pawn") : a.Has("ids") ? G.Pawns(a) : G.Cell(a).GetThingList(G.Map).OfType<Pawn>().ToList();
@@ -211,7 +219,7 @@ namespace AgentBridge
             if (Find.WindowStack.Windows.Any(w => w is Page || w is Dialog_MessageBox))
                 throw new CommandError("close setup pages and answer open prompts first");
             LongEventHandler.QueueLongEvent(() => { Root_Play.SetupForQuickTestPlay(); PageUtility.InitGameStart(); }, "GeneratingMap", true, GameAndMapInitExceptionHandlers.ErrorWhileGeneratingMap);
-            return new Pending(() => G.Playing && !LongEventHandler.AnyEventNowOrWaiting ? new { map = Find.CurrentMap.uniqueID } : null, Math.Max(a.Timeout, 300), () => "still generating");
+            return new Pending(() => G.Playing && !LongEventHandler.AnyEventNowOrWaiting ? new { map = Find.CurrentMap.uniqueID } : null, a.EffectiveTimeout, () => "still generating");
         }
 
         [Command("screenshot", Access.Act, "save a game screenshot {name}; returns path once written")]

@@ -41,19 +41,21 @@ namespace AgentBridge
             .Where(p => !p.Dead && !p.Downed && p.HostileTo(Faction.OfPlayer) && G.Seen(p));
         private static IEnumerable<Thing> Fires(Map m) => m.listerThings.ThingsInGroup(ThingRequestGroup.Fire).Where(G.Seen);
 
+        private static object Medical(Map map) => Colonists(map).Select(p => new { id = p.ThingID, downed = p.Downed,
+            bleeding = p.health.hediffSet.BleedRateTotal, tendable = p.health.hediffSet.HasTendableHediff() })
+            .Where(p => p.downed || p.bleeding > 0 || p.tendable).ToList();
+        private static object Food(Map map) => new { storedNutrition = map.resourceCounter.TotalHumanEdibleNutrition,
+            starving = Colonists(map).Where(p => p.needs?.food?.Starving == true).Select(p => p.ThingID).ToArray() };
+        internal static object Triage() => new { medical = Medical(G.Map), food = Food(G.Map) };
+
         [Command("care", Access.Read, "colony checks {section: all|medical|food|defense|power}")]
         internal static object Care(Args a)
         {
             var map = G.Map;
             string section = a.Str("section") ?? "all";
             var report = new Dictionary<string, object>();
-            if (section is "all" or "medical")
-                report["medical"] = Colonists(map).Select(p => new { id = p.ThingID, downed = p.Downed,
-                    bleeding = p.health.hediffSet.BleedRateTotal, tendable = p.health.hediffSet.HasTendableHediff() })
-                    .Where(p => p.downed || p.bleeding > 0 || p.tendable).ToList();
-            if (section is "all" or "food")
-                report["food"] = new { storedNutrition = map.resourceCounter.TotalHumanEdibleNutrition,
-                    starving = Colonists(map).Where(p => p.needs?.food?.Starving == true).Select(p => p.ThingID).ToArray() };
+            if (section is "all" or "medical") report["medical"] = Medical(map);
+            if (section is "all" or "food") report["food"] = Food(map);
             if (section is "all" or "defense")
                 report["defense"] = new { hostiles = Threats(map).Select(p => p.ThingID).ToArray(),
                     fires = Fires(map).Count(), fireCells = Fires(map).Take(20).Select(t => t.Position).ToArray() };

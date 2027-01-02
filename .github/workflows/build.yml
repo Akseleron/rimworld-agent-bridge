@@ -11,7 +11,16 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
-      - run: dotnet build Source/AgentBridge.csproj -c Release --nologo
+      - run: dotnet build Source/AgentBridge.csproj -c Release --nologo -p:SkipModCopy=true
+      - name: Record assembly hash before tests
+        id: assembly
+        shell: python
+        run: |
+          import hashlib, os
+          from pathlib import Path
+          digest = hashlib.sha256(Path('Source/bin/AgentBridge.dll').read_bytes()).hexdigest()
+          with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as out:
+              print(f'sha256={digest}', file=out)
       - name: Check languages
         run: python Tools/check_languages.py
       - name: Check Python tools
@@ -25,7 +34,7 @@ jobs:
       - run: dotnet run --project Tools/tests/status -c Release
       - run: dotnet run --project Tools/tests/diagnostics -c Release
       - name: Stage the same package as Workshop
-        run: python Tools/make_release.py "${{ runner.temp }}/AgentBridge-release"
+        run: python Tools/make_release.py "${{ runner.temp }}/AgentBridge-release" --assembly Source/bin/AgentBridge.dll --sha256 "${{ steps.assembly.outputs.sha256 }}"
       - if: matrix.os == 'ubuntu-latest'
         uses: actions/upload-artifact@v4
         with:

@@ -82,4 +82,7 @@
   <AB_TpsOff>TPS: collection off</AB_TpsOff>
   <AB_TpsValue>Observed throughput: {0} ticks/s (wall clock)</AB_TpsValue>
   <AB_TpsLocal>Stored locally only. Profiled intervals are marked.</AB_TpsLocal>
+  <AB_MenuUnavailable>Menü nicht verfügbar. Prüfe die Auswahl und die aktuelle Karte.</AB_MenuUnavailable>
+  <AB_DebugRejected>Die Debug-Aktion ist fehlgeschlagen. Prüfe zuerst den Spielzustand.</AB_DebugRejected>
+  <AB_TrainingCheck>Prüfe den Reiter Training. Einige Einstellungen könnten sich geändert haben.</AB_TrainingCheck>
 </LanguageData>

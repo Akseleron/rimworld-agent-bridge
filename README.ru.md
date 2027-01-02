@@ -2,7 +2,7 @@
 
 [English](README.md) · **Русский**
 
-[Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3828798135) · [Скачать 1.1.15](https://github.com/Akseleron/rimworld-agent-bridge/releases/tag/v1.1.15) · [Что изменилось](CHANGELOG.ru.md)
+[Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3828798135) · **1.2.0 RC · Для локальной проверки · Не опубликован** · [Что изменилось](CHANGELOG.ru.md)
 
 Agent Bridge подключает MCP-клиент, Python-скрипт или программу с поддержкой HTTP к запущенной RimWorld 1.7.
 Попросите помощника проверить запасы перед зимой, найти раненых и посмотреть заказы на станках.
@@ -16,28 +16,27 @@ Agent Bridge подключает MCP-клиент, Python-скрипт или �
 
 ```sh
 python3 rwb.py state
-python3 rwb.py snapshot
-python3 rwb.py help
+python3 rwb.py help filter=care
 ```
 
-Команда `state` работает в главном меню. Для сводки `snapshot` загрузите колонию.
+Команда `state` работает в главном меню. Запрашивайте сводку `python3 rwb.py snapshot` только в открытой колонии.
 Чтобы разрешить приказы, отключите режим чтения и включите **«Честную игру»**. Она ограничивает видимость
 и блокирует команды разработчика. Разрешайте выполнение кода только доверенным программам.
 Подробнее в [руководстве по игре с агентом](docs/PLAYING.ru.md).
 
 ## Возможности
 
-- **112 встроенных команд:**
+- **119 встроенных команд**
   - наблюдение: `snapshot`, `pawns`, `pawn`, `things`, `cell`, текстовая карта `area`, `alerts`, `letters`, `windows`;
   - приказы: `draft`, `move`, `attack`, `gizmo` + `target`, меню правого клика `menu`/`menu-choose`, `designate`,
     `build`, `zone`, `bills`, `work`, `schedule`, `equip`;
   - диалоги и письма, `save`/`load`;
-  - точное управление временем: `tick n=…` останавливается ровно на нужном тике, `wait until=death|letter|log…`
+  - управление временем через `tick n=…`. Для точной остановки нужен работающий перехват тиков Harmony. Команда `wait until=death|letter|log…`
     ждёт события;
   - любое действие меню разработчика (`debug path=…`);
   - правка мира: `spawn`, `incident`, `damage`, `heal`…;
   - инструменты моддера: живая рефлексия `obj`, `patches`, C# через `eval`.
-- **Экономия токенов:** компактный JSON; поля со значением null и false опускаются; rich-text теги вырезаются.
+- **Компактный JSON.** Мост пропускает поля со значением `null` и удаляет разметку. Значение `false` может присутствовать явно.
   Проекция `fields:[…]` оставляет только нужные поля, `snapshot` даёт обзор одним вызовом, `batch` выполняет несколько
   команд за кадр, соединения переиспользуются.
 - **Не зависит от языка:** команды используют defName, ThingID и стабильные ключи гизмо (`key:Command_ColonistDraft`).
@@ -54,6 +53,8 @@ python3 rwb.py help
 
 ## Установка
 
+Ссылки на Workshop и архив последнего релиза ниже относятся к публичной версии.
+
 1. Подпишитесь в [Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3828798135) или распакуйте [архив релиза](https://github.com/Akseleron/rimworld-agent-bridge/releases/latest) в `RimWorld/Mods`.
 2. Включите **Agent Bridge** (где угодно после Harmony, если он у вас есть).
 3. Запустите игру. В логе появится `[AgentBridge] … listening on 127.0.0.1:8765`.
@@ -68,28 +69,35 @@ python3 rwb.py help
 первым аргументом передайте полный путь к `Tools/rwb_mcp.py`. Переподключите клиент.
 
 Для советника добавьте два аргумента `--profile observer`. Для управления открытой колонией
-используйте `--profile player`. Оба режима требуют заранее включить честную игру и открывают
-только инструмент `rimworld`. Без профиля доступны прежние пять инструментов.
-См. [профили и события](docs/PROTOCOL.ru.md#события).
+используйте `--profile player`. Оба профиля требуют честной игры и по умолчанию открывают
+только инструмент `rimworld`. Флаг `--compact` добавляет `rimworld_step`, а `--guided` добавляет
+`rimworld_context` и только для игрока `rimworld_draft`. Без профиля и дополнительных флагов доступны прежние пять инструментов.
+
+Для инструмента MCP `rimworld` передайте `{"cmd":"pawns","args":{"filter":"hostile"}}`.
+В аргументах этого инструмента допустимы только `cmd` и необязательный объект `args`.
+Это правило действует и с `--guided`, и с `--compact`. Если поставить `filter` рядом с `cmd`,
+клиент вернёт ошибку `-32602` до отправки запроса в игру.
+
+Начните со `state`. Проверьте доступ через `help`.
+[Профили MCP](docs/PROTOCOL.ru.md#профили-mcp) · [Статус и ошибки](docs/PROTOCOL.ru.md#статус-и-ошибки-mcp) · [Руководство по игре](docs/PLAYING.ru.md)
 
 На Windows вместо `python3` пишите `python`. Копия из Steam Workshop лежит в
 `steamapps/workshop/content/294100/3828798135/Tools`; кнопка в игре всегда даёт верный путь. Для `eval` нужен .NET 10 SDK (`dotnet`) в PATH,
 для `source` — `ilspycmd`.
 
-Инструменты:
-- `rimworld` — любая команда;
-- `rimworld_eval` — C# внутри игры;
-- `rimworld_source` — декомпиляция типов игры и модов;
-- `rimworld_defs` — поиск XML Defs;
-- `rimworld_log` — чтение Player.log, работает и после краша.
+**Инструменты профиля `full`**
+
+- `rimworld` — команды, разрешённые мостом
+- `rimworld_eval` — C# внутри игры
+- `rimworld_source` — декомпиляция типов игры и модов
+- `rimworld_defs` — поиск XML Defs
+- `rimworld_log` — чтение Player.log, работает и после краша
 
 **CLI:** `python Tools/rwb.py <cmd> ключ=значение …` (значения разбираются как JSON, если возможно).
 Список команд — `python Tools/rwb.py help`.
 
 **HTTP:** `POST http://127.0.0.1:8765/` с заголовком `X-Token: <token>` и телом `{"cmd":"pawns","filter":"hostile"}`.
 Подробности протокола — в [docs/PROTOCOL.ru.md](docs/PROTOCOL.ru.md).
-
-Начинайте с `snapshot`; `help` выводит команды вместе с уровнем доступа.
 
 ## Настройки
 
@@ -103,6 +111,8 @@ python3 rwb.py help
 - статистика и отчёты об ошибках, кнопка «Сообщить об ошибке».
 
 ## Наблюдение за колонией
+
+[Дрессировка](docs/PROTOCOL.ru.md#дрессировка) показывает, чему уже обучено животное колонии и над чем должны работать дрессировщики. Установка флажка сама по себе не даёт навык.
 
 Откройте колонию и выполните `python3 Tools/rwb.py care` для проверки запасов, здоровья, угроз и электросетей.
 Включите честную игру, запустите `python3 Tools/rwb_dashboard.py` и откройте напечатанную локальную ссылку.

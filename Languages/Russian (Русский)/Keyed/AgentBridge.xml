@@ -82,4 +82,7 @@
   <AB_TpsOff>TPS: сбор выключен</AB_TpsOff>
   <AB_TpsValue>Наблюдаемая скорость: {0} тиков/с (реальное время)</AB_TpsValue>
   <AB_TpsLocal>Только локальная запись. Интервалы с профилем помечаются.</AB_TpsLocal>
+  <AB_MenuUnavailable>Меню недоступно. Проверьте выбранных пешек и текущую карту.</AB_MenuUnavailable>
+  <AB_DebugRejected>Действие отладки завершилось ошибкой. Сначала проверьте состояние игры.</AB_DebugRejected>
+  <AB_TrainingCheck>Проверьте вкладку дрессировки. Часть флажков могла измениться.</AB_TrainingCheck>
 </LanguageData>

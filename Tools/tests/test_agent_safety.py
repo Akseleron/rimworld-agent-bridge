@@ -4,6 +4,7 @@ import io
 import json
 import os
 from pathlib import Path
+import re
 import sys
 from types import SimpleNamespace
 import unittest
@@ -98,6 +99,42 @@ class PlayerTests(unittest.TestCase):
         for call in self.bridge.call_args_list[3:]:
             self.assertIs(call.args[0]['requireFairPlay'], True)
         self.assertIs(self.bridge.call_args_list[3].args[0]['dismissIntro'], True)
+        self.assertNotIn('saveMode', self.bridge.call_args_list[3].args[0])
+
+    def test_explicit_save_mode_only_for_newgame(self):
+        for args in (['--save-mode', 'reload'], ['--difficulty', 'Peaceful'],
+                     ['--newgame', '--save-mode', 'yes'], ['--newgame', '--difficulty', ' ']):
+            with self.subTest(args=args), self.assertRaises(SystemExit):
+                self.start('--model', 'test', *args)
+        self.bridge.assert_not_called()
+
+    def test_explicit_newgame_choices_reach_bridge_once(self):
+        self.answers['state'] = success(programState='Entry')
+        self.answers['capabilities']['result']['newgameSaveModes'] = ['reload', 'commitment']
+        for mode in ('reload', 'commitment'):
+            self.bridge.reset_mock()
+            self.url.return_value = response({'role': 'assistant', 'tool_calls': [tool('snapshot')]})
+            self.start('--model', 'test', '--newgame', '--difficulty', 'Peaceful', '--save-mode', mode)
+            self.assertEqual(self.sent().count('newgame'), 1)
+            self.assertEqual(self.bridge.call_args_list[3].args[0], {
+                'cmd': 'newgame', 'timeout': 900, 'dismissIntro': True, 'requireFairPlay': True,
+                'requireCore': True, 'difficulty': 'Peaceful', 'saveMode': mode})
+
+    def test_save_mode_on_old_bridge_stops_before_fair_play_change(self):
+        self.answers['state'] = success(programState='Entry')
+        with self.assertRaisesRegex(SystemExit, 'save mode'):
+            self.start('--model', 'test', '--newgame', '--save-mode', 'commitment')
+        self.assertEqual(self.sent(), ['state', 'capabilities'])
+        self.url.assert_not_called()
+
+    def test_incomplete_storyteller_stops_before_model_and_no_retry(self):
+        self.answers['state'] = success(programState='Entry')
+        self.answers['newgame'] = success(started=False, stuck='Page_SelectStoryteller', missing=['saveMode'])
+        with self.assertRaisesRegex(SystemExit, '--save-mode'):
+            self.start('--model', 'test', '--newgame', '--difficulty', 'Peaceful')
+        self.assertEqual(self.sent(), ['state', 'capabilities', 'fair-play', 'newgame'])
+        self.assertNotIn('saveMode', self.bridge.call_args.args[0])
+        self.url.assert_not_called()
 
     def test_explicit_intro_preference_is_preserved(self):
         agent.run_tool('newgame', {'dismissIntro': False}, 'test')
@@ -140,6 +177,113 @@ class PlayerTests(unittest.TestCase):
     def test_model_cannot_override_command_or_disable_fair_play_guard(self):
         agent.run_tool('snapshot', {'cmd': 'tick', 'requireFairPlay': False}, 'test')
         self.bridge.assert_called_once_with({'cmd': 'snapshot', 'requireFairPlay': True}, agent='test')
+
+    def test_exact_limit_and_truncated_error_keep_valid_json(self):
+        error = {'operation': 19, 'error': '', 'ok': False}
+        error['error'] = 'я' * (agent.MAX_RESULT - len(json.dumps(error, separators=(',', ':'))))
+        exact = agent.model_reply('draft', error)
+        self.assertEqual(len(exact), agent.MAX_RESULT)
+        self.assertEqual(json.loads(exact), error)
+        error['error'] += 'я'
+        short = agent.model_reply('draft', error)
+        self.assertLessEqual(len(short), agent.MAX_RESULT)
+        result = json.loads(short)
+        self.assertEqual((result['ok'], result['operation'], result['truncated']), (False, 19, True))
+        self.assertEqual(result['next']['cmd'], 'state')
+
+    def test_oversized_snapshot_and_help_have_bounded_summaries(self):
+        state = {'programState': 'Playing', 'map': 0, 'tick': 42, 'save': 'PRIVATE'}
+        self.answers['snapshot'] = success(state=state, colonists=[{'id': 'Pawn1'}],
+                                           windows=[{'text': 'PRIVATE' * 1000}])
+        text = agent.run_tool('snapshot', {}, 'test')
+        self.assertNotIn('PRIVATE', text)
+        snapshot = json.loads(text)
+        self.assertEqual(snapshot['summary']['state']['map'], 0)
+        self.assertEqual(snapshot['summary']['colonists'], 1)
+        self.assertEqual(snapshot['next']['cmd'], 'care')
+        self.answers['help'] = {'ok': True, 'result': {'draft': 'x' * 6100, 'state': 'y'}}
+        help_reply = json.loads(agent.run_tool('help', {}, 'test'))
+        self.assertEqual(help_reply['summary']['commands'], ['draft', 'state'])
+        self.assertEqual(help_reply['next']['cmd'], 'help')
+        self.assertEqual(self.sent(), ['snapshot', 'help'])
+
+    def test_core_help_budget_from_declared_commands(self):
+        source = Path(__file__).resolve().parents[2] / 'Source' / 'Commands'
+        commands = {}
+        pattern = r'\[Command\("([^"]+)", Access\.(\w+), "(.*)"\)\]'
+        for file in source.glob('*.cs'):
+            for name, level, help_text in re.findall(pattern, file.read_text(encoding='utf-8')):
+                commands[name] = f'[{level}] ' + json.loads('"' + help_text + '"')
+        self.assertIn('care', commands)
+        reply = {'ok': True, 'result': commands}
+        raw = json.dumps(reply, ensure_ascii=False, separators=(',', ':'))
+        self.assertGreater(len(raw), agent.MAX_RESULT)
+        compact = agent.model_reply('help', reply)
+        self.assertLessEqual(len(compact), agent.MAX_RESULT)
+        self.assertLess(len(compact.encode()), len(raw.encode()) // 2)
+        summary = json.loads(compact)['summary']
+        self.assertEqual(summary['count'], len(commands))
+        self.assertIn('verify', summary['commands'])
+
+    def test_oversized_batch_and_cursor_do_not_claim_complete_data(self):
+        for cmd, data in [('batch', [success(text='x' * 6000), {'ok': False}]),
+                          ('changes', {'cursor': {'hashes': {'a': 'x' * 6000}}}),
+                          ('things', [{'id': 'x' * 7000}])]:
+            text = agent.model_reply(cmd, {'ok': True, 'result': data})
+            self.assertLessEqual(len(text), agent.MAX_RESULT)
+            reply = json.loads(text)
+            self.assertTrue(reply['truncated'])
+            self.assertNotIn('result', reply)
+            if cmd == 'batch':
+                self.assertEqual(reply['summary']['failed'], 1)
+
+    def test_owner_commands_blocked_before_post_including_batch(self):
+        for cmd in ('Client-Key', 'TELEMETRY'):
+            for name, args in [(cmd, {}), ('Batch', {'cmds': [{'cmd': 'draft'}, {'cmd': cmd}]})]:
+                result = json.loads(agent.run_tool(name, args, 'test'))
+                self.assertEqual(result['code'], 'owner_only')
+        self.bridge.assert_not_called()
+
+    def test_uncertain_reply_stops_dependent_actions_in_both_loops(self):
+        def disconnected(payload, **kwargs):
+            if payload['cmd'] == 'save':
+                raise TimeoutError('PRIVATE')
+            return self.answers[payload['cmd']]
+        self.bridge.side_effect = disconnected
+        self.url.return_value = response({'role': 'assistant', 'tool_calls': [tool('save'), tool('load', '2')]})
+        self.client.beta.messages.create.return_value = SimpleNamespace(
+            stop_reason='tool_use', content=[SimpleNamespace(type='tool_use', name='rimworld', id=cmd,
+                                                              input={'cmd': cmd}) for cmd in ('save', 'load')])
+        for args in (['--model', 'test'], ['--provider', 'anthropic']):
+            self.bridge.reset_mock()
+            with self.assertRaisesRegex(SystemExit, 'outcome unknown'):
+                self.start(*args, '--steps', '2')
+            self.assertEqual(self.sent()[-2:], ['save', 'pause'])
+            self.assertEqual(self.sent().count('save'), 1)
+            self.assertNotIn('load', self.sent())
+        text = agent.run_tool('save', {}, 'test')
+        self.assertNotIn('PRIVATE', text)
+        self.assertTrue(json.loads(text)['outcomeUnknown'])
+
+    def test_unconfirmed_pause_not_repeated_by_cleanup(self):
+        def send(*args, **kw):
+            self.answers['pause'] = {'ok': False, 'outcomeUnknown': True, 'operation': 9}
+            return response({'role': 'assistant', 'tool_calls': [tool('pause')]})
+        self.url.side_effect = send
+        with self.assertRaisesRegex(SystemExit, 'outcome unknown'):
+            self.start('--model', 'test')
+        self.assertEqual(self.sent().count('pause'), 2)  # начальная пауза и один запрос модели
+
+    def test_anthropic_error_flag_does_not_depend_on_field_order(self):
+        self.answers['snapshot'] = {'error': 'x' * 100, 'ok': False}
+        create = self.client.beta.messages.create
+        create.side_effect = [
+            SimpleNamespace(stop_reason='tool_use', content=[SimpleNamespace(
+                type='tool_use', name='rimworld', id='a', input={'cmd': 'snapshot'})]),
+            SimpleNamespace(stop_reason='refusal', content=[])]
+        self.start('--provider', 'anthropic', '--steps', '2')
+        messages = create.call_args.kwargs['messages']
+        self.assertTrue(messages[2]['content'][0]['is_error'])
 
     def test_model_failure_is_not_masked_by_final_pause_error(self):
         def disconnected(*args, **kw):

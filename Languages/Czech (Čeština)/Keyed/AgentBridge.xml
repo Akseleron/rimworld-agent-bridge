@@ -82,4 +82,7 @@
   <AB_TpsOff>TPS: collection off</AB_TpsOff>
   <AB_TpsValue>Observed throughput: {0} ticks/s (wall clock)</AB_TpsValue>
   <AB_TpsLocal>Stored locally only. Profiled intervals are marked.</AB_TpsLocal>
+  <AB_MenuUnavailable>Nabídka není dostupná. Zkontrolujte výběr a aktuální mapu.</AB_MenuUnavailable>
+  <AB_DebugRejected>Ladicí akce selhala. Nejprve zkontrolujte stav hry.</AB_DebugRejected>
+  <AB_TrainingCheck>Zkontrolujte kartu výcviku. Některé volby se mohly změnit.</AB_TrainingCheck>
 </LanguageData>

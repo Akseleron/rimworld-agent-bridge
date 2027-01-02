@@ -188,7 +188,7 @@ namespace AgentBridge
                 if (!(item is Dictionary<string, object?> d)) { results.Add(new { ok = false, error = "not an object" }); if (stop) break; continue; }
                 var args = new Args(d);
                 if (Waiting.Contains(args.Cmd) || (args.Cmd.Equals("feed", StringComparison.OrdinalIgnoreCase) && args.Bool("wait", false))) { results.Add(new { ok = false, error = "waiting commands are not allowed in batch" }); if (stop) break; continue; }
-                var r = Bridge.Execute(args);
+                var r = Bridge.ExecuteBatchItem(args);
                 // Extension commands may still wait: undo what they started (tick clears its target and pauses).
                 if (r is Pending p) { try { p.OnTimeout(); } catch { } results.Add(new { ok = false, error = "waiting commands are not allowed in batch" }); if (stop) break; continue; }
                 if (r is CommandError e) { results.Add(new { ok = false, error = e.Message }); if (stop) break; continue; }

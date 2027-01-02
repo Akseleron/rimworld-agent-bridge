@@ -82,4 +82,7 @@
   <AB_TpsOff>TPS: collection off</AB_TpsOff>
   <AB_TpsValue>Observed throughput: {0} ticks/s (wall clock)</AB_TpsValue>
   <AB_TpsLocal>Stored locally only. Profiled intervals are marked.</AB_TpsLocal>
+  <AB_MenuUnavailable>Menú no disponible. Comproveu la selecció i el mapa actual.</AB_MenuUnavailable>
+  <AB_DebugRejected>Ha fallat l’acció de depuració. Comproveu primer l’estat del joc.</AB_DebugRejected>
+  <AB_TrainingCheck>Reviseu la pestanya d’ensinistrament. Algunes opcions poden haver canviat.</AB_TrainingCheck>
 </LanguageData>

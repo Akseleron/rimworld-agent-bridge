@@ -87,19 +87,23 @@ namespace AgentBridge
             bool on = a.Bool("on", true);
             return G.ControlledPawns(a).Select(p =>
             {
-                if (p.drafter == null) return (object)new { id = p.ThingID, error = "cannot be drafted" };
-                if (Bridge.Settings.fairPlay && p.Drafted != on)
-                {
-                    if (!p.Spawned || !p.drafter.ShowDraftGizmo || p.Downed || p.Deathresting)
-                        return (object)new { id = p.ThingID, error = "draft toggle unavailable" };
-                    if (p.GetLord()?.AllowsDrafting(p) is AcceptanceReport duty && !duty.Accepted)
-                        return (object)new { id = p.ThingID, error = duty.Reason ?? "cannot draft during current duty" };
-                    if (p.IsColonyMech && MechanitorUtility.CanDraftMech(p) is AcceptanceReport r && !r.Accepted)
-                        return (object)new { id = p.ThingID, error = r.Reason ?? "mech cannot be drafted" };
-                }
+                if (DraftError(p, on) is string error) return (object)new { id = p.ThingID, error };
                 p.drafter.Drafted = on;
                 return new { id = p.ThingID, drafted = p.Drafted };
             }).ToList();
+        }
+
+        internal static string? DraftError(Pawn p, bool on)
+        {
+            if (p.drafter == null) return "cannot be drafted";
+            if (!Bridge.Settings.fairPlay || p.Drafted == on) return null;
+            if (!p.Spawned || !p.drafter.ShowDraftGizmo || p.Downed || p.Deathresting)
+                return "draft toggle unavailable";
+            if (p.GetLord()?.AllowsDrafting(p) is AcceptanceReport duty && !duty.Accepted)
+                return duty.Reason ?? "cannot draft during current duty";
+            if (p.IsColonyMech && MechanitorUtility.CanDraftMech(p) is AcceptanceReport r && !r.Accepted)
+                return r.Reason ?? "mech cannot be drafted";
+            return null;
         }
 
         [Command("move", Access.Act, "go to a cell {ids, x,z} (forced order; in fair play the pawn must be drafted, as in the game)")]

@@ -33,10 +33,14 @@ def ready_state(use_current):
     return state
 
 
-def check_settings(smoke):
-    settings = checked('capabilities').get('settings')
+def check_settings(smoke, *, need_reload=False):
+    capabilities = checked('capabilities')
+    settings = capabilities.get('settings')
     if not isinstance(settings, dict) or settings.get('readOnly') is not False:
         raise SystemExit('live tests require write access')
+    modes = capabilities.get('newgameSaveModes')
+    if need_reload and (not isinstance(modes, list) or 'reload' not in modes):
+        raise SystemExit('install a bridge with explicit newgame save modes before creating a test colony')
     if smoke and (settings.get('fairPlay') is not False or settings.get('allowDev') is not True
                   or settings.get('devMode') is not True):
         raise SystemExit('smoke test requires game Dev mode, dev commands enabled and fair play off')
@@ -51,7 +55,7 @@ def pause(smoke):
 @contextmanager
 def test_colony(use_current, *, smoke=False, scenario=None):
     initial = ready_state(use_current)
-    settings = check_settings(smoke)
+    settings = check_settings(smoke, need_reload=not use_current and not smoke)
     if not smoke and settings.get('fairPlay') is not True:
         if checked('fair-play', on=True).get('fairPlay') is not True:
             raise SystemExit('could not enable fair play')
@@ -65,7 +69,8 @@ def test_colony(use_current, *, smoke=False, scenario=None):
             started = checked('quicktest', timeout=900)
         else:
             args = {'scenario': scenario} if scenario else {}
-            started = checked('newgame', timeout=900, requireFairPlay=True, dismissIntro=True, **args)
+            started = checked('newgame', timeout=900, requireCore=True, requireFairPlay=True, dismissIntro=True,
+                              storyteller='Cassandra', difficulty='Peaceful', saveMode='reload', **args)
             if started.get('started') is not True:
                 reason = 'timed out' if started.get('timeout') else started.get('stuck') or 'not started'
                 raise SystemExit(f'newgame: {reason}')

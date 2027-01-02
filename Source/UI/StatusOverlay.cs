@@ -59,9 +59,10 @@ namespace AgentBridge
                     if (last.Agent == "tps-session-collector" || last.Command == "tps" || last.Command == "status-ui") continue;
                     if ((DateTime.Now - last.Time).TotalSeconds < 6)
                     {
-                        icons.Add(0); taskFailed = !last.Ok;
+                    string state = last.Operation?.state ?? (last.Ok ? "completed" : "error");
+                    icons.Add(0); taskFailed = state != "completed";
                         taskText = "AB_Overlay".Translate(last.Agent, last.Command);
-                        sb.AppendLine(taskText + " — " + StateLabel(last.Ok ? "completed" : "error"));
+                    sb.AppendLine(taskText + " — " + StateLabel(state));
                     }
                     break;
                 }

@@ -2,6 +2,7 @@
 """Agent Bridge CLI and library: drive a running RimWorld through the in-game JSON bridge.
 
   rwb.py state
+  rwb.py --context                         # compact fair-play connection check
   rwb.py pawns filter=hostile
   rwb.py move ids='["Human12"]' x=40 z=55
   rwb.py tick n=600 timeout=120
@@ -65,20 +66,30 @@ _conn = None
 _conn_key = None
 
 
-def call(payload, timeout=None, agent=None):
+def _transport_timeout(payload):
+    # Сервер применяет минимумы генерации ещё до постановки в очередь.
+    # Из запаса 15 с нужны серверу для ответа, ещё 15 с остаются транспорту.
+    try:
+        wanted = float(payload.get('timeout', 60))
+    except (TypeError, ValueError, OverflowError):
+        wanted = 60
+    wanted = min(max(wanted, 1), 900) if wanted == wanted else 60
+    cmd = str(payload.get('cmd', '')).lower()
+    minimum = {'newgame': 600, 'quicktest': 300, 'page-next': 300}.get(cmd, 1)
+    return max(wanted, minimum) + 30
+
+
+def call(payload, timeout=None, agent=None, *, before_send=None):
     """Send one command; returns the decoded {"ok":..} envelope. Raises OSError if unreachable.
     Reuses one keep-alive connection per process (the MCP server sends many commands)."""
     global _conn, _conn_key
     d = descriptor()
     if timeout is None:
-        try: wanted = float(payload['timeout'])
-        except (KeyError, TypeError, ValueError): wanted = None
-        if wanted is not None and not 1 <= wanted <= 900: wanted = min(max(wanted, 1), 900) if wanted == wanted else None  # the game clamps the same way; NaN = default
-        timeout = wanted + 30 if wanted is not None else 700 if payload.get('cmd') in ('newgame', 'page-next') else 90
+        timeout = _transport_timeout(payload)
     body = json.dumps(payload, separators=(',', ':')).encode()
     headers = {'X-Token': d['token'], 'X-Agent': agent or agent_name(), 'Content-Type': 'application/json'}
     try:
-        # An idle keep-alive socket the game closed (restart, 15-minute idle limit) reads as EOF: reconnect
+        # An idle keep-alive socket the game closed (restart, keep-alive idle limit) reads as EOF: reconnect
         # before sending instead of replaying the request afterwards.
         if _conn is not None and _conn.sock is not None and select.select([_conn.sock], [], [], 0)[0]:
             _conn.close(); _conn = None
@@ -88,8 +99,15 @@ def call(payload, timeout=None, agent=None):
             _conn = http.client.HTTPConnection('127.0.0.1', d['port'], timeout=timeout); _conn_key = (d['port'], d['token'])
         _conn.timeout = timeout
         if _conn.sock: _conn.sock.settimeout(timeout)
+        if before_send is not None:
+            before_send()
         _conn.request('POST', '/', body, headers)
-        return json.loads(_conn.getresponse().read() or b'{"ok":false}')
+        response = _conn.getresponse()
+        data = response.read()
+        result = json.loads(data or b'{"ok":false}')
+        if not data or response.status in (500, 504):
+            result['outcomeUnknown'] = True
+        return result
     except (OSError, http.client.HTTPException):
         conn = _conn
         _conn = _conn_key = None
@@ -105,7 +123,7 @@ USINGS = ['System', 'System.Linq', 'System.Collections.Generic', 'Verse', 'Verse
           'RimWorld.Planet', 'UnityEngine', 'HarmonyLib', 'LudeonTK', 'AgentBridge']
 
 
-def compile_snippet(code):
+def compile_snippet(code, *, checkpoint=None):
     d = descriptor()
     managed = Path(d.get('managed') or d['gameRoot'])
     if 'class Script' not in code:
@@ -117,6 +135,8 @@ def compile_snippet(code):
     work = CACHE/'eval'/digest
     dll = work/'out'/f'rwb_eval_{digest}.dll'
     if dll.is_file(): return dll, None
+    if checkpoint is not None:
+        checkpoint()
     work.mkdir(parents=True, exist_ok=True)
     (work/'Script.cs').write_text(code, encoding='utf-8')
     items = ''.join(f'<Reference Include={quoteattr(Path(r).stem)} HintPath={quoteattr(r)} Private="false" />' for r in refs)
@@ -126,6 +146,8 @@ def compile_snippet(code):
         '<AllowUnsafeBlocks>true</AllowUnsafeBlocks><NoWarn>CS0168;CS0219;CS8019;CS1998</NoWarn><GenerateDocumentationFile>false</GenerateDocumentationFile>'
         f'</PropertyGroup><ItemGroup>{items}</ItemGroup></Project>', encoding='utf-8')
     (work/'Directory.Build.props').write_text('<Project></Project>', encoding='utf-8')
+    if checkpoint is not None:
+        checkpoint()
     r = subprocess.run(['dotnet', 'build', str(work/'eval.csproj'), '-c', 'Release', '-o', str(work/'out'), '--nologo', '-v', 'q'],
                        capture_output=True, text=True)
     if r.returncode or not dll.is_file():
@@ -135,10 +157,13 @@ def compile_snippet(code):
     return dll, None
 
 
-def eval_code(code, depth=2, args=None, timeout=60):
-    dll, errors = compile_snippet(code)
+def eval_code(code, depth=2, args=None, timeout=60, *, checkpoint=None, before_send=None):
+    dll, errors = compile_snippet(code, checkpoint=checkpoint)
     if errors: return {'ok': False, 'error': 'compile failed', 'errors': errors}
-    return call({'cmd': 'exec', 'dll': str(dll), 'depth': depth, 'args': args or {}, 'timeout': timeout})
+    if checkpoint is not None:
+        checkpoint()
+    return call({'cmd': 'exec', 'dll': str(dll), 'depth': depth, 'args': args or {}, 'timeout': timeout},
+                before_send=before_send)
 
 
 # ---------- offline helpers ----------
@@ -146,7 +171,7 @@ def ilspy():
     return shutil.which('ilspycmd') or str(HOME/'.dotnet/tools/ilspycmd')
 
 
-def source(type_name, assembly=None, grep=None, context=6, limit=400):
+def source(type_name, assembly=None, grep=None, context=6, limit=400, *, checkpoint=None):
     """Decompile one type. Searches Assembly-CSharp, then mod assemblies, unless assembly is given."""
     candidates = [Path(assembly)] if assembly else [game_root()/'Assembly-CSharp.dll']
     if not assembly:
@@ -154,6 +179,8 @@ def source(type_name, assembly=None, grep=None, context=6, limit=400):
         except (OSError, ValueError): pass
     for dll in candidates:
         if not dll.is_file(): continue
+        if checkpoint is not None:
+            checkpoint()
         r = subprocess.run([ilspy(), '-t', type_name, str(dll)], capture_output=True, text=True)
         text = '\n'.join(l for l in r.stdout.splitlines() if 'not using the latest version' not in l and not l.startswith('Latest version'))
         if r.returncode == 0 and ('class ' in text or 'struct ' in text or 'interface ' in text or 'enum ' in text):
@@ -178,12 +205,14 @@ def def_roots():
     return roots
 
 
-def defs(query, def_type=None, limit=20, full=True):
+def defs(query, def_type=None, limit=20, full=True, *, checkpoint=None):
     """Find XML defs by defName/label/ParentName regex across Data, Mods and Workshop."""
     rx = re.compile(query, re.I); pre = re.compile(query.lstrip('^').rstrip('$'), re.I)
     out = []
     for root in def_roots():
         for f in root.rglob('*.xml'):
+            if checkpoint is not None:
+                checkpoint()
             if 'Defs' not in f.parts and 'Patches' not in f.parts: continue
             try: text = f.read_text(errors='replace')
             except OSError: continue
@@ -227,6 +256,9 @@ def parse(argv):
 
 
 def main(argv):
+    if argv == ['--context']:
+        import rwb_guided
+        return rwb_guided.invoke(call, rwb_guided.READ, {'view': 'state'}, 'cli', 'rwb-cli')
     p = parse(argv); cmd = p.pop('cmd'); pos = p.pop('_', [])
     if cmd == 'eval': return eval_code(' '.join(pos) or p.get('code', ''), p.get('depth', 2), p.get('args'), p.get('timeout', 60))
     if cmd == 'source': return source(pos[0] if pos else p['type'], p.get('assembly'), p.get('grep'))

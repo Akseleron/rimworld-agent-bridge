@@ -2,7 +2,7 @@
 
 **English** · [Русский](README.ru.md)
 
-[Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3828798135) · [Download 1.1.15](https://github.com/Akseleron/rimworld-agent-bridge/releases/tag/v1.1.15) · [Release notes](CHANGELOG.md)
+[Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3828798135) · **1.2.0 RC · Local testing only · Unpublished** · [Release notes](CHANGELOG.md)
 
 Agent Bridge connects a running RimWorld 1.7 game to an MCP client, a Python script or any tool that speaks HTTP.
 Ask an assistant to check winter supplies, list injured colonists and inspect unfinished bills. Or use a script to
@@ -15,22 +15,21 @@ Run these commands there with Python 3. On Windows use `python` if `python3` is 
 
 ```sh
 python3 rwb.py state
-python3 rwb.py snapshot
-python3 rwb.py help
+python3 rwb.py help filter=care
 ```
 
-`state` works from the main menu. Load a colony for `snapshot`. To allow orders, turn off read-only and
+`state` works from the main menu. Run `python3 rwb.py snapshot` only with a colony open. To allow orders, turn off read-only and
 enable **Fair play**. It blocks developer actions and limits what the client can see. Keep powerful commands
 disabled for untrusted clients. See the [playing guide](docs/PLAYING.md).
 
 ## Features
 
-- **112 built-in commands**: observation (`snapshot`, `pawns`, `pawn`, `things`, `cell`, text map `area`, `alerts`, `letters`,
+- **119 built-in commands** cover observation (`snapshot`, `pawns`, `pawn`, `things`, `cell`, text map `area`, `alerts`, `letters`,
   `windows`), orders (`draft`, `move`, `attack`, `gizmo`+`target`, right-click `menu`/`menu-choose`, `designate`,
-  `build`, `zone`, `bills`, `work`, `schedule`, `equip`), dialogs and letters, `save`/`load`, precise time control
-  (`tick n=…` stops on the exact tick, `wait until=death|letter|log…`), every Dev-mode debug action (`debug path=…`),
+  `build`, `zone`, `bills`, `work`, `schedule`, `equip`), dialogs and letters, `save`/`load`, time control
+  (`tick n=…` requires an active Harmony tick hook for exact stops, `wait until=death|letter|log…`), every Dev-mode debug action (`debug path=…`),
   world editing (`spawn`, `incident`, `damage`, `heal`…), and modder tools (`obj` live reflection, `patches`, C# `eval`).
-- **Token-efficient**: compact JSON, null/false fields omitted, rich text stripped, `fields:[…]` projection, `snapshot`
+- **Token-efficient**: compact JSON, null fields omitted, explicit false values supported, rich text stripped, `fields:[…]` projection, `snapshot`
   in one call, `batch` for several commands per frame, keep-alive connections.
 - **Language-independent**: commands use defNames, ThingIDs and stable gizmo keys (`key:Command_ColonistDraft`).
 - **No required dependencies.** Harmony (if installed, as in nearly every modlist) adds cell targeting for debug
@@ -43,6 +42,8 @@ disabled for untrusted clients. See the [playing guide](docs/PLAYING.md).
 - **Translated** into all 29 languages that ship with RimWorld.
 
 ## Install
+
+Workshop and the latest release ZIP below refer to the public version.
 
 1. Subscribe on [Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3828798135) or extract the [release ZIP](https://github.com/Akseleron/rimworld-agent-bridge/releases/latest) into `RimWorld/Mods`.
 2. Enable **Agent Bridge** (anywhere after Harmony, if you use it).
@@ -58,22 +59,28 @@ Connection details are written to a descriptor readable only by you:
 and pass the absolute path to `Tools/rwb_mcp.py` as the first argument. Reconnect your client.
 
 For a colony advisor, append `--profile observer` as two arguments. For orders in a running colony,
-use `--profile player`. Both require Fair play to be enabled in the game and only expose the
-`rimworld` tool. With no profile, the original five tools remain available.
-See [profiles and events](docs/PROTOCOL.md#events).
+use `--profile player`. Both profiles require Fair play and expose only `rimworld` by default.
+Add `--compact` for `rimworld_step`, or `--guided` for `rimworld_context` and, for players only, `rimworld_draft`.
+With no profile or extra flags, the original five tools remain available.
+
+For the MCP tool `rimworld`, pass `{"cmd":"pawns","args":{"filter":"hostile"}}`.
+Only `cmd` and the optional `args` object belong in the tool arguments. This also applies in
+`--guided` and `--compact` modes. A misplaced filter returns `-32602` before the game receives a request.
+
+Start with `state`. Use `help` to check access.
+[MCP profiles](docs/PROTOCOL.md#mcp-profiles) · [Status and errors](docs/PROTOCOL.md#mcp-status-and-errors) · [Playing guide](docs/PLAYING.md)
+
 A Workshop installation lives in `steamapps/workshop/content/294100/3828798135`.
 The Tools button in settings opens the right folder for the active installation.
 The optional `eval` command requires the .NET 10 SDK and `source` uses `ilspycmd`.
 
-Tools: `rimworld` (any command), `rimworld_eval` (C# in the game), `rimworld_source` (decompile game/mod types),
+The `full` profile offers `rimworld` (commands permitted by the bridge), `rimworld_eval` (C# in the game), `rimworld_source` (decompile game/mod types),
 `rimworld_defs` (search XML defs), `rimworld_log` (read Player.log, works after a crash).
 
 **CLI**: `python Tools/rwb.py <cmd> key=value …` (values are JSON when possible). `python Tools/rwb.py help`.
 
 **HTTP**: `POST http://127.0.0.1:8765/` with header `X-Token: <token>` and body `{"cmd":"pawns","filter":"hostile"}`.
 Protocol details: [docs/PROTOCOL.md](docs/PROTOCOL.md).
-
-Start with `snapshot`; `help` lists commands with their access level.
 
 ## Settings
 
@@ -82,6 +89,8 @@ commands (eval/reflection), require game Dev mode for both (default on), on-scre
 commands, copy MCP command, regenerate token (disconnects everyone), statistics/error reports, bug report.
 
 ## Colony monitor
+
+[Animal training](docs/PROTOCOL.md#animal-training) shows which skills a colony animal has learned and which ones handlers should work on. Changing a checkbox never grants a skill.
 
 With a colony open, run `python3 Tools/rwb.py care` for food, injuries, threats and power.
 Enable Fair play and start `python3 Tools/rwb_dashboard.py`. Open the private local address it prints.

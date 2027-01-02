@@ -28,6 +28,7 @@ namespace AgentBridge
         {
             version = Bridge.Version, protocol = Bridge.Protocol, runtime = Bridge.RuntimeName, os = Environment.OSVersion.Platform.ToString(),
             game = VersionControl.CurrentVersionStringWithRev, language = LanguageDatabase.activeLanguage?.folderName,
+            newgameSaveModes = StorytellerSetup.SaveModes,
             harmony = Bridge.HarmonyActive, behaviourPump = PumpBehaviour.Frames > 0, cellTargeting = Bridge.HarmonyActive, exactTicks = Hooks.TickHook, stopOnLetter = Hooks.LetterHook && Hooks.TickHook, pagedFeed = true, feedWait = true, eventHooks = Bridge.HarmonyActive,
             settings = new { Bridge.Settings.fairPlay, Bridge.Settings.readOnly, Bridge.Settings.allowDev, Bridge.Settings.allowPower, Bridge.Settings.requireDevMode, devMode = Prefs.DevMode },
             extensions = Registry.Commands.Values.Where(c => c.Source != "core").Select(c => c.Source + ":" + c.Name).ToList(),

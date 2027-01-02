@@ -99,8 +99,30 @@ namespace AgentBridge
 
         internal static List<FloatMenuOption> MenuOptions(Args a)
         {
-            var pawns = G.OwnPawns(a, "pawns"); var c = MenuCell(a);
-            return G.AtCell(c, () => FloatMenuMakerMap.GetOptions(pawns, c.ToVector3Shifted(), out _)).Where(o => !G.DevOnly(o.Label)).ToList();
+            var map = G.Map;
+            var pawns = G.OwnPawns(a, "pawns");
+            var c = MenuCell(a);
+            // При исключении внутри GetProviderOptions игра не сбрасывает оба поля.
+            var previous = FloatMenuMakerMap.currentProvider;
+            var previousPawn = FloatMenuMakerMap.makingFor;
+            try
+            {
+                if (pawns.Any(p => p.Dead || !p.Spawned || p.Map != map) || !pawns.Any(p => p.CanTakeOrder))
+                    throw new CommandError("menu_invalid_selection " + "AB_MenuUnavailable".Translate());
+                var options = G.AtCell(c, () => FloatMenuMakerMap.GetOptions(pawns, c.ToVector3Shifted(), out _));
+                if (options == null || options.Any(o => o == null))
+                    throw new CommandError("menu_unavailable " + "AB_MenuUnavailable".Translate());
+                return options.Where(o => !G.DevOnly(o.Label)).ToList();
+            }
+            catch (NullReferenceException)
+            {
+                throw new CommandError("menu_unavailable " + "AB_MenuUnavailable".Translate());
+            }
+            finally
+            {
+                FloatMenuMakerMap.currentProvider = previous;
+                FloatMenuMakerMap.makingFor = previousPawn;
+            }
         }
 
         [Command("select", Access.Act, "select things {ids:[...]} (empty clears)")]

@@ -82,4 +82,7 @@
   <AB_TpsOff>TPS: collection off</AB_TpsOff>
   <AB_TpsValue>Observed throughput: {0} ticks/s (wall clock)</AB_TpsValue>
   <AB_TpsLocal>Stored locally only. Profiled intervals are marked.</AB_TpsLocal>
+  <AB_MenuUnavailable>選單無法使用。請檢查所選角色和目前的地圖。</AB_MenuUnavailable>
+  <AB_DebugRejected>偵錯操作失敗。請先檢查遊戲狀態。</AB_DebugRejected>
+  <AB_TrainingCheck>請檢查訓練分頁。部分訓練設定可能已變更。</AB_TrainingCheck>
 </LanguageData>

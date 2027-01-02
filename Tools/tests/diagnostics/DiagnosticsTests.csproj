@@ -1,6 +1,10 @@
 <Project Sdk="Microsoft.NET.Sdk">
 <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework><Nullable>enable</Nullable></PropertyGroup>
 <ItemGroup>
+<Compile Include="../../../Source/Core/Registry.cs" Link="Registry.cs" />
+<Compile Include="../../../Source/Core/Json.cs" Link="Json.cs" />
+<Compile Include="../../../Source/Core/Args.cs" Link="Args.cs" />
+<Compile Include="../../../Source/Commands/AnimalTraining.cs" Link="AnimalTraining.cs" />
 <Compile Include="../../../Source/Core/DescriptorFile.cs" Link="DescriptorFile.cs" />
 <Compile Include="../../../Source/Core/ClientKeys.cs" Link="ClientKeys.cs" />
 <Compile Include="../../../Source/Core/ChangeSet.cs" Link="ChangeSet.cs" />
@@ -9,5 +13,10 @@
 <Compile Include="../../../Source/Core/FeedBuffer.cs" Link="FeedBuffer.cs" />
 <Compile Include="../../../Source/Core/ErrorSummary.cs" Link="ErrorSummary.cs" />
 <Compile Include="../../../Source/Core/Operations.cs" Link="Operations.cs" />
+<Compile Include="../../../Source/Core/OrderContexts.cs" Link="OrderContexts.cs" />
+<Compile Include="../../../Source/Core/CommandResult.cs" Link="CommandResult.cs" />
+<Compile Include="../../../Source/Core/DispatchPolicy.cs" Link="DispatchPolicy.cs" />
+<Compile Include="../../../Source/Core/StorytellerSetup.cs" Link="StorytellerSetup.cs" />
+<Compile Include="../../../Source/Core/HttpConnection.cs" Link="HttpConnection.cs" />
 </ItemGroup>
 </Project>
